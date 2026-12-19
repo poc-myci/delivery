@@ -19,9 +19,9 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 | `apps/apps.yaml` | Which apps exist, with their repo, image, environments and approvers |
 | `policy/policy.yaml` | Limits for every app |
 | `src/` | The planner, the approval rules and the writing to the GitOps repo, in TypeScript |
-| `actions/` | `plan`, `authorship`, `handoff`, `record` and `outcome` are built from `src/`. `scan`, `smoke`, `guard`, `promote` and `prove` are shell |
+| `actions/` | `plan`, `authorship`, `handoff`, `record`, `outcome` and `restore` are built from `src/`. `scan`, `smoke`, `guard`, `promote` and `prove` are shell |
 | `.github/workflows/verify.yml` | Checks, builds, scans and smoke-tests an app. Holds no credential that can push, sign or deploy |
-| `.github/workflows/release.yml` | Verifies an app, publishes and signs its image, then promotes it to dev, staging and prod. Each opens only when the image works in the one before |
+| `.github/workflows/release.yml` | Verifies an app, publishes and signs its image, then promotes it to dev, staging and prod. Each opens only when the image works in the one before. After a failure, it puts the last good release back in `gitops` |
 | `.github/workflows/ci.yml` | Tests the platform, and runs `verify.yml` with the small app in `test/app` |
 
 `cluster/setup.sh ENVIRONMENT APP...` makes a cluster admit only what the platform released and promoted to that environment. It also refuses settings that would change what a good image does, such as a command, an environment variable or a volume. `cluster/argocd.sh` then installs Argo CD, which runs what `gitops` says, and Argo Rollouts, which lets users reach a new version only after its tests. `cluster/test.sh` tries good and bad images and settings in a prod cluster. The workflow `cluster` runs all three in a temporary cluster.

@@ -221,8 +221,9 @@ Today the tests of step 3 run after users already reach the new version. Rollout
 - [x] Check that the image policy still covers every pod that a `Rollout` starts.
 - [x] Run `postDeploy` as an analysis before the switch. Only the platform may define an analysis, because it can start jobs. Rollouts does not test the first version of an app, so that one keeps its `PostSync` job.
 - [x] Report the result when the rollout has finished, and not when Argo CD has applied it. `prove` depends on this.
-- [ ] Set up each local cluster again, then move `stable`, then release each app.
-- [ ] After a failure, put the last good release back in `gitops`. Rollouts keeps the old version running, but Git would still name the new one.
+- [x] Set up each local cluster again, then move `stable`.
+- [ ] Release each app again.
+- [x] After a failure, put the last good release back in `gitops`. Rollouts keeps the old version running, but Git would still name the new one.
 
 *Done when* a release that fails its tests never reaches users, `gitops` names the version that runs, and the next environment refuses the failed release.
 
