@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import type { GitHub } from '../src/github.ts';
+import { currentCommit, manifest, record } from '../src/gitops.ts';
+import { promote, type Request } from '../src/promotion.ts';
+
+const sha = (digit: string) => digit.repeat(40);
+const request: Request = {
+  app: { app: 'a', repo: 'org/a', repositoryId: 1, path: '.', image: 'ghcr.io/org/a', environments: ['dev', 'staging', 'prod'], approvers: ['ana', 'ben'] },
+  environment: 'prod',
+  image: 'ghcr.io/org/a',
+  digest: `sha256:${'d'.repeat(64)}`,
+  commit: sha('2'),
+  runId: '7',
+  runUrl: 'https://run',
+  current: sha('1'),
+};
+const commit = (id: string, login: string) => ({ sha: id, author: { login }, committer: { login }, parents: [{}], commit: {} });
+const approvedBy = (login: string) => [{ state: 'approved', user: { login }, environments: [{ name: 'prod' }] }];
+
+/** Answers from a list, and fails for anything that is not on it. */
+function fake(answers: Record<string, unknown>) {
+  const puts: { path: string; body: any }[] = [];
+  const api: GitHub = {
+    get: async (path) => {
+      if (!(path in answers)) throw new Error(`unexpected request: ${path}`);
+      return answers[path] as any;
+    },
+    find: async (path) => answers[path] as any,
+    put: async (path, body) => void puts.push({ path, body }),
+  };
+  return { api, puts };
+}
+
+const history = (overrides: Record<string, unknown> = {}) =>
+  fake({
+    [`/repos/org/a/compare/${sha('1')}...${sha('2')}`]: { status: 'ahead', total_commits: 2, commits: [commit('x', 'ben'), commit(sha('2'), 'cat')] },
+    '/repos/org/a/commits/x/pulls?per_page=100': [],
+    [`/repos/org/a/commits/${sha('2')}/pulls?per_page=100`]: [{ user: { login: 'dan' }, merged_at: 'now' }, { user: { login: 'ana' }, merged_at: null }],
+    '/repos/org/a/actions/runs/7/approvals': approvedBy('ana'),
+    ...overrides,
+  }).api;
+
+describe('a promotion', () => {
+  it('names the authors of every change since the current release, and who approved', async () => {
+    expect(await promote(history(), request)).toMatchObject({ authors: ['ben', 'cat', 'dan'], approvers: ['ana'], commit: sha('2') });
+  });
+
+  it('is refused when the approver wrote an earlier change that is not released yet', async () => {
+    const api = history({ '/repos/org/a/actions/runs/7/approvals': approvedBy('ben') });
+    await expect(promote(api, request)).rejects.toThrow('needs approval');
+  });
+
+  it.each(['behind', 'diverged'])('is refused when the run is %s', async (status) => {
+    const api = history({ [`/repos/org/a/compare/${sha('1')}...${sha('2')}`]: { status, total_commits: 0, commits: [] } });
+    await expect(promote(api, request)).rejects.toThrow('older than');
+  });
+
+  it('is refused when GitHub does not return all its commits', async () => {
+    const api = history({ [`/repos/org/a/compare/${sha('1')}...${sha('2')}`]: { status: 'ahead', total_commits: 300, commits: [commit('x', 'ben')] } });
+    await expect(promote(api, request)).rejects.toThrow('too many');
+  });
+
+  it('to dev needs no approval', async () => {
+    const api = history({ '/repos/org/a/actions/runs/7/approvals': [] });
+    expect((await promote(api, { ...request, environment: 'dev' })).approvers).toEqual([]);
+  });
+
+  it.each([
+    ['an environment that the app does not have', { app: { ...request.app, environments: ['dev' as const] } }],
+    ["another app's image", { image: 'ghcr.io/org/b' }],
+    ['something that is not a digest', { digest: 'latest' }],
+  ])('is refused for %s', async (_, fields) => {
+    await expect(promote(history(), { ...request, ...fields })).rejects.toThrow();
+  });
+});
+
+describe('the GitOps repo', () => {
+  const promotion = { app: 'a', environment: 'prod', image: 'i', digest: 'sha256:d', commit: sha('2'), authors: [], approvers: ['ana'], run: 'https://run' };
+  const path = '/repos/poc-myci/gitops/contents/environments/prod/a.yaml';
+  const file = (content: string) => ({ content: Buffer.from(content).toString('base64'), sha: 'old' });
+
+  it('remembers the commit of a release', async () => {
+    expect(await currentCommit(fake({ [path]: file(manifest(promotion)) }).api, 'a', 'prod')).toBe(sha('2'));
+    expect(await currentCommit(fake({}).api, 'a', 'prod')).toBeUndefined();
+    await expect(currentCommit(fake({ [path]: file('{}') }).api, 'a', 'prod')).rejects.toThrow('which commit');
+  });
+
+  it('gets a commit that replaces only the version that was read', async () => {
+    const { api, puts } = fake({ [path]: file('old') });
+    expect(await record(api, promotion)).toBe(true);
+    expect(puts[0]!.body.sha).toBe('old');
+    expect(puts[0]!.body.message).toContain('Approved by: ana');
+  });
+
+  it('is left alone when the release is there already', async () => {
+    const { api, puts } = fake({ [path]: file(manifest(promotion)) });
+    expect(await record(api, promotion)).toBe(false);
+    expect(puts).toEqual([]);
+  });
+});

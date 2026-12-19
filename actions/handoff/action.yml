@@ -1,0 +1,12 @@
+name: handoff
+description: Checks that this run may promote its image, and describes the promotion for signing
+inputs:
+  environment: { description: The environment to promote to, required: true }
+  image: { description: "The image's name, without a tag", required: true }
+  digest: { description: "The image's digest", required: true }
+  token: { description: "A token that can read this run, its commits and its pull requests", required: true }
+outputs:
+  promotion: { description: "The promotion, as JSON" }
+runs:
+  using: node24
+  main: dist/index.mjs

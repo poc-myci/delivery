@@ -1,0 +1,43 @@
+/** The action "plan": reads delivery.yaml from the app's checkout and tells the workflow what to run. */
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { join, sep } from 'node:path';
+import { addSummary, env, platformFile, registry, runAction, setOutputs } from './action.ts';
+import { parseManifest } from './manifest.ts';
+import { plan, type Plan } from './plan.ts';
+import { parsePolicy } from './policy.ts';
+import { findApp } from './registry.ts';
+import { InputError } from './schema.ts';
+
+const MAX_MANIFEST_BYTES = 100_000;
+
+/** The checkout is app code, so a link in it must not lead to a file outside it. */
+function readManifest(workspace: string, path: string): string {
+  let file: string;
+  try {
+    file = realpathSync(join(workspace, path, 'delivery.yaml'));
+  } catch {
+    throw new InputError(`There is no delivery.yaml in ${path === '.' ? 'the root of the repo' : path}.`);
+  }
+  const stat = statSync(file);
+  if (!file.startsWith(realpathSync(workspace) + sep) || !stat.isFile()) throw new InputError('delivery.yaml must be a file in this repo.');
+  if (stat.size > MAX_MANIFEST_BYTES) throw new InputError('delivery.yaml is too large.');
+  return readFileSync(file, 'utf8');
+}
+
+const summary = ({ app, checks, environments }: Plan): string => `### Plan for ${app}
+
+| | |
+| --- | --- |
+| Checks | ${checks.map(({ name }) => name).join(', ')} |
+| Then | build, scan, smoke test |
+| Environments | ${environments.join(' → ') || 'none'} |
+`;
+
+await runAction('Plan', () => {
+  const policy = parsePolicy(platformFile('policy/policy.yaml'));
+  const app = findApp(registry(), Number(env('GITHUB_REPOSITORY_ID')));
+  const result = plan(app, parseManifest(readManifest(env('GITHUB_WORKSPACE'), app.path), policy), policy);
+  const { checks, smoke, environments, image, path } = result;
+  setOutputs({ checks: JSON.stringify(checks), smoke: JSON.stringify(smoke), environments: JSON.stringify(environments), image, path });
+  addSummary(summary(result));
+});

@@ -18,7 +18,7 @@ afterEach(() => rmSync(dir, { recursive: true }));
 const manifest = () => join(dir, 'repo/test/app/delivery.yaml');
 
 function run(repositoryId = SELF_TEST) {
-  const { status, stdout } = spawnSync(process.execPath, ['actions/plan/dist/index.cjs'], {
+  const { status, stdout } = spawnSync(process.execPath, ['actions/plan/dist/index.mjs'], {
     encoding: 'utf8',
     env: {
       GITHUB_REPOSITORY_ID: repositoryId,

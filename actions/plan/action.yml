@@ -8,4 +8,4 @@ outputs:
   path: { description: "The app's directory in its repo" }
 runs:
   using: node24
-  main: dist/index.cjs
+  main: dist/index.mjs

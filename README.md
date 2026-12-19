@@ -17,13 +17,13 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 | --- | --- |
 | `apps/apps.yaml` | Which apps exist, with their repo, image, environments and approvers |
 | `policy/policy.yaml` | Limits for every app |
-| `src/` | The planner: turns an app's `delivery.yaml` and the policy into a list of jobs |
-| `actions/` | `plan` (built from `src/`), `scan`, `smoke` and `guard` |
+| `src/` | The planner, the approval rules and the writing to the GitOps repo, in TypeScript |
+| `actions/` | `plan`, `handoff` and `record` are built from `src/`. `scan`, `smoke`, `guard` and `promote` are shell |
 | `.github/workflows/verify.yml` | Checks, builds, scans and smoke-tests an app. Holds no credential that can push, sign or deploy |
-| `.github/workflows/release.yml` | Verifies an app, then publishes and signs its image |
+| `.github/workflows/release.yml` | Verifies an app, publishes and signs its image, then promotes it to dev, staging and prod |
 | `.github/workflows/ci.yml` | Tests the platform, and runs `verify.yml` with the small app in `test/app` |
 
-Still to come: the action `handoff`, and the cluster's admission policy.
+Still to come: the cluster's admission policy.
 
 App repos call the workflows on the branch `stable`. Changes land on `main` first. `stable` accepts only commits that passed CI:
 
@@ -50,4 +50,4 @@ npm ci
 npm run check # typecheck, build and test
 ```
 
-Commit `actions/plan/dist` together with changes to `src/`. GitHub runs the built file, and CI fails when it is out of date.
+Commit `actions/*/dist` together with changes to `src/`. GitHub runs the built files, and CI fails when it is out of date.

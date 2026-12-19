@@ -1,4 +1,4 @@
-# Verifies an app, then publishes and signs its image. The cluster trusts images by the name of
+# Verifies an app, publishes and signs its image, and promotes it from environment to environment. The cluster trusts images by the name of
 # this file and its branch, so renaming it or moving a signing job out of it breaks releases.
 name: release
 on:
@@ -44,3 +44,64 @@ jobs:
           subject-digest: ${{ needs.verify.outputs.digest }}
           push-to-registry: true
           create-storage-record: false
+
+  handoff-dev:
+    needs: [verify, publish]
+    if: contains(fromJSON(needs.verify.outputs.environments), 'dev')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: { group: "handoff-dev-${{ github.repository_id }}" }
+    permissions: { actions: read, attestations: write, contents: read, id-token: write, packages: write, pull-requests: read }
+    steps:
+      - uses: $/actions/promote
+        with:
+          environment: dev
+          environments: ${{ needs.verify.outputs.environments }}
+          image: ${{ needs.verify.outputs.image }}
+          digest: ${{ needs.verify.outputs.digest }}
+
+  approve-staging:
+    needs: [verify, handoff-dev]
+    if: contains(fromJSON(needs.verify.outputs.environments), 'staging')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: staging # waits for a reviewer. The app team can change its settings, so handoff-staging checks who approved
+    steps:
+      - run: echo "Reviewed"
+
+  handoff-staging:
+    needs: [verify, approve-staging]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: { group: "handoff-staging-${{ github.repository_id }}" }
+    permissions: { actions: read, attestations: write, contents: read, id-token: write, packages: write, pull-requests: read }
+    steps:
+      - uses: $/actions/promote
+        with:
+          environment: staging
+          environments: ${{ needs.verify.outputs.environments }}
+          image: ${{ needs.verify.outputs.image }}
+          digest: ${{ needs.verify.outputs.digest }}
+
+  approve-prod:
+    needs: [verify, handoff-staging]
+    if: contains(fromJSON(needs.verify.outputs.environments), 'prod')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: prod # waits for a reviewer. The app team can change its settings, so handoff-prod checks who approved
+    steps:
+      - run: echo "Reviewed"
+
+  handoff-prod:
+    needs: [verify, approve-prod]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: { group: "handoff-prod-${{ github.repository_id }}" }
+    permissions: { actions: read, attestations: write, contents: read, id-token: write, packages: write, pull-requests: read }
+    steps:
+      - uses: $/actions/promote
+        with:
+          environment: prod
+          environments: ${{ needs.verify.outputs.environments }}
+          image: ${{ needs.verify.outputs.image }}
+          digest: ${{ needs.verify.outputs.digest }}
