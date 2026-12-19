@@ -192,7 +192,7 @@ A review of the [trust design](cross-repo-trust.md) found two gaps. A test again
 - [x] Refuse mounted secrets and other volumes, the token of a service account, and a change of the user, until an app needs one.
 - [x] Allow only the environment variables that the platform writes, until step 5 signs the settings.
 - [x] Add each of these to `test.sh`, next to the cases that must still work.
-- [ ] Refuse images that run as root. An image can still choose root itself. The platform has to write `runAsNonRoot`, which needs a numeric user in each image. Every environment needs a release with it before the cluster can require it.
+- [x] Refuse images that run as root. The platform writes `runAsNonRoot`, which needs a numeric user in each image, and the cluster requires it.
 
 One way to run a command stays open until step 5. The tests after a deploy are a command from `gitops`, and the cluster cannot check that the platform wrote it. So write access to `gitops` is enough to run a command in an app's own image, for at most 30 minutes, without a secret or a token.
 
@@ -207,7 +207,7 @@ GitHub's trust policies for an App name one repo and one branch each, and an App
 - [ ] Prove the trust before the key exists: `release.yml@stable` gets the role. A job of `hostile-app` does not, and neither does another branch of `release.yml`.
 - [ ] Create a new private key for the App, import it, and delete the local copy. A person does this by hand.
 - [ ] Let `promote` get its token through the key store, and revoke the token when the job ends.
-- [ ] Finish the first release of `second-app`, which has no trust policy that is known to work.
+- [x] Finish the first release of `second-app`. Its trust policy works.
 - [ ] Remove the trust policies after every app has released this way.
 
 *Done when* an app that nobody set up in the App or the cloud can promote, and each wrong caller is refused.
@@ -222,7 +222,7 @@ Today the tests of step 3 run after users already reach the new version. Rollout
 - [x] Run `postDeploy` as an analysis before the switch. Only the platform may define an analysis, because it can start jobs. Rollouts does not test the first version of an app, so that one keeps its `PostSync` job.
 - [x] Report the result when the rollout has finished, and not when Argo CD has applied it. `prove` depends on this.
 - [x] Set up each local cluster again, then move `stable`.
-- [ ] Release each app again.
+- [x] Release each app again. `hostile-app` stops before prod, because the admission tests need an image that prod refuses.
 - [x] After a failure, put the last good release back in `gitops`. Rollouts keeps the old version running, but Git would still name the new one.
 
 *Done when* a release that fails its tests never reaches users, `gitops` names the version that runs, and the next environment refuses the failed release.

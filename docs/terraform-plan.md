@@ -4,7 +4,7 @@ The rules, environments and settings around this platform were made by hand. Thi
 
 **The idea:** [`apps/apps.yaml`](../apps/apps.yaml) stays the only list of apps. Terraform reads it and sets up each app's repo. Adding an app becomes one reviewed change.
 
-**Status (19 December 2026):** steps 0 and 1 are done, and so are the rules and environments of step 2. Of step 3, the Terraform part is done: `second-app` was added through the registry. Its first release failed, because the author of its first commit has no GitHub account. After that is solved, it also needs the trust policy that is made by hand. The code is in [`github-config`](https://github.com/poc-myci/github-config), and a plan reports no changes. The organization's settings are still made by hand, because they need the `admin:org` scope.
+**Status (19 December 2026):** steps 0 and 1 are done, and so are the rules and environments of step 2. Step 3 is done: `second-app` was added through the registry, and its release reached staging, its last environment. The code is in [`github-config`](https://github.com/poc-myci/github-config), and a plan reports no changes. The organization's settings are still made by hand, because they need the `admin:org` scope.
 
 ## What goes where
 
