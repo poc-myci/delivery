@@ -31,19 +31,35 @@ export interface Request {
 
 // GitHub returns at most this many commits for a comparison without paging.
 const MAX_COMMITS = 250;
+const PAGE = 100;
+
+const tooMany = (hint = ''): InputError =>
+  new InputError(`This promotion has more than ${MAX_COMMITS} commits, which is too many to check who wrote them.${hint}`);
+
+/** The whole history, since nothing in it was ever approved for this environment. */
+async function history(api: GitHub, { app, commit }: Request): Promise<Commit[]> {
+  const commits: Commit[] = [];
+  for (let page = 1; ; page++) {
+    const batch = await api.get<Commit[]>(`/repos/${app.repo}/commits?sha=${commit}&per_page=${PAGE}&page=${page}`);
+    commits.push(...batch);
+    if (commits.length > MAX_COMMITS) throw tooMany(' Ask the platform team to set a baseline for this app.');
+    if (batch.length < PAGE) return commits;
+  }
+}
 
 /** Everything that this promotion would add to the environment, and not only the last commit. */
-async function changes(api: GitHub, { app, commit, current }: Request): Promise<Commit[]> {
-  if (current === undefined || current === commit) return [await api.get<Commit>(`/repos/${app.repo}/commits/${commit}`)];
+async function changes(api: GitHub, request: Request): Promise<Commit[]> {
+  const { app, commit } = request;
+  const current = request.current ?? app.baseline;
+  if (current === undefined) return history(api, request);
+  if (current === commit) return [await api.get<Commit>(`/repos/${app.repo}/commits/${commit}`)];
   const comparison = await api.get<{ status: string; total_commits: number; commits: Commit[] }>(
     `/repos/${app.repo}/compare/${current}...${commit}`,
   );
   if (comparison.status !== 'ahead') {
     throw new InputError(`This run is older than what the environment runs now (${current}). To go back, revert the commit in the GitOps repo.`);
   }
-  if (comparison.total_commits > MAX_COMMITS || comparison.commits.length !== comparison.total_commits) {
-    throw new InputError(`This promotion has ${comparison.total_commits} commits, which is too many to check who wrote them.`);
-  }
+  if (comparison.commits.length !== comparison.total_commits) throw tooMany();
   return comparison.commits;
 }
 

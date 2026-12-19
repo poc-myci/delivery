@@ -13,6 +13,7 @@ const App = z
     image: z.string().regex(/^ghcr\.io\/[a-z0-9-]+\/[a-z0-9-]+$/),
     environments: z.array(z.enum(ENVIRONMENTS)),
     approvers: z.array(z.string().min(1)),
+    baseline: z.string().regex(/^[0-9a-f]{40}$/, 'must be a full commit ID').optional(),
   })
   .superRefine(({ environments, approvers }, ctx) => {
     if (environments.some((name, i) => name !== ENVIRONMENTS[i])) {

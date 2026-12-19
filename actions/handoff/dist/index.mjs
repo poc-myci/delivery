@@ -27118,7 +27118,8 @@ var App = external_exports.strictObject({
   path: external_exports.string().regex(/^[\w-]+(\/[\w-]+)*$/, "must be a relative directory").default("."),
   image: external_exports.string().regex(/^ghcr\.io\/[a-z0-9-]+\/[a-z0-9-]+$/),
   environments: external_exports.array(external_exports.enum(ENVIRONMENTS)),
-  approvers: external_exports.array(external_exports.string().min(1))
+  approvers: external_exports.array(external_exports.string().min(1)),
+  baseline: external_exports.string().regex(/^[0-9a-f]{40}$/, "must be a full commit ID").optional()
 }).superRefine(({ environments, approvers }, ctx) => {
   if (environments.some((name, i) => name !== ENVIRONMENTS[i])) {
     ctx.addIssue({ code: "custom", path: ["environments"], message: `must follow the order ${ENVIRONMENTS.join(", ")}, without gaps` });
@@ -27222,9 +27223,9 @@ function authorsOf(commits, pullRequests) {
   for (const { user } of pullRequests) if (user) authors.push(user.login);
   return [...new Set(authors)];
 }
-function approversOf(environment, team, authors, history) {
+function approversOf(environment, team, authors, history2) {
   const has = (logins, login) => logins.some((other) => other.toLowerCase() === login.toLowerCase());
-  const valid = history.filter(({ state, environments }) => state === "approved" && environments.some(({ name }) => name === environment)).flatMap(({ user }) => user ? [user.login] : []).filter((login) => has(team, login) && !has(authors, login));
+  const valid = history2.filter(({ state, environments }) => state === "approved" && environments.some(({ name }) => name === environment)).flatMap(({ user }) => user ? [user.login] : []).filter((login) => has(team, login) && !has(authors, login));
   if (valid.length === 0) {
     throw new InputError(`${environment} needs approval by one of its approvers (${team.join(", ")}) who did not write the change (${authors.join(", ")}).`);
   }
@@ -27234,17 +27235,29 @@ function approversOf(environment, team, authors, history) {
 // src/promotion.ts
 var PROTECTED = ["staging", "prod"];
 var MAX_COMMITS = 250;
-async function changes(api, { app, commit, current }) {
-  if (current === void 0 || current === commit) return [await api.get(`/repos/${app.repo}/commits/${commit}`)];
+var PAGE = 100;
+var tooMany = (hint = "") => new InputError(`This promotion has more than ${MAX_COMMITS} commits, which is too many to check who wrote them.${hint}`);
+async function history(api, { app, commit }) {
+  const commits = [];
+  for (let page = 1; ; page++) {
+    const batch = await api.get(`/repos/${app.repo}/commits?sha=${commit}&per_page=${PAGE}&page=${page}`);
+    commits.push(...batch);
+    if (commits.length > MAX_COMMITS) throw tooMany(" Ask the platform team to set a baseline for this app.");
+    if (batch.length < PAGE) return commits;
+  }
+}
+async function changes(api, request) {
+  const { app, commit } = request;
+  const current = request.current ?? app.baseline;
+  if (current === void 0) return history(api, request);
+  if (current === commit) return [await api.get(`/repos/${app.repo}/commits/${commit}`)];
   const comparison = await api.get(
     `/repos/${app.repo}/compare/${current}...${commit}`
   );
   if (comparison.status !== "ahead") {
     throw new InputError(`This run is older than what the environment runs now (${current}). To go back, revert the commit in the GitOps repo.`);
   }
-  if (comparison.total_commits > MAX_COMMITS || comparison.commits.length !== comparison.total_commits) {
-    throw new InputError(`This promotion has ${comparison.total_commits} commits, which is too many to check who wrote them.`);
-  }
+  if (comparison.commits.length !== comparison.total_commits) throw tooMany();
   return comparison.commits;
 }
 async function promote(api, request) {

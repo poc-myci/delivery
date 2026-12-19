@@ -5,6 +5,8 @@
 # - path is the app's directory in its repo. It defaults to the root.
 # - environments follow the order dev, staging, prod. An app may stop early.
 # - approvers decide about staging and prod.
+# - baseline is only for a repo with a long history: a commit up to which the platform accepts the
+#   code as it is. Without it, the first promotion checks who wrote every commit.
 apps:
   - app: sample-app
     repo: poc-myci/sample-app

@@ -60,6 +60,27 @@ describe('a promotion', () => {
     await expect(promote(api, request)).rejects.toThrow('too many');
   });
 
+  describe('that is the first to its environment', () => {
+    const first = { ...request, current: undefined };
+    const page = (n: number) => `/repos/org/a/commits?sha=${sha('2')}&per_page=100&page=${n}`;
+
+    it('checks who wrote the whole history', async () => {
+      const api = history({ [page(1)]: [commit(sha('2'), 'cat'), commit('x', 'ana')] });
+      await expect(promote(api, first)).rejects.toThrow('needs approval');
+    });
+
+    it('starts at the baseline, if the app has one', async () => {
+      const app = { ...request.app, baseline: sha('1') };
+      expect((await promote(history(), { ...first, app })).authors).toEqual(['ben', 'cat', 'dan']);
+    });
+
+    it('is refused when the history is too long', async () => {
+      const full = Array.from({ length: 100 }, () => commit('x', 'ben'));
+      const api = history({ [page(1)]: full, [page(2)]: full, [page(3)]: full });
+      await expect(promote(api, first)).rejects.toThrow('set a baseline');
+    });
+  });
+
   it('to dev needs no approval', async () => {
     const api = history({ '/repos/org/a/actions/runs/7/approvals': [] });
     expect((await promote(api, { ...request, environment: 'dev' })).approvers).toEqual([]);
