@@ -1,0 +1,32 @@
+name: prove
+description: Waits until an image works in an environment, and signs that it does
+inputs:
+  environment: { description: The environment of the deploy, required: true }
+  environments: { description: "The app's environments, as a JSON list", required: true }
+  image: { description: "The image's name, without a tag", required: true }
+  digest: { description: "The image's digest", required: true }
+  commit: { description: The commit in the GitOps repo that asked for the deploy, required: true }
+runs:
+  using: composite
+  steps:
+    - uses: $/actions/guard
+      with: { environments: "${{ inputs.environments }}" }
+    - id: outcome
+      uses: $/actions/outcome
+      with:
+        environment: ${{ inputs.environment }}
+        commit: ${{ inputs.commit }}
+        minutes: "45" # the longest tests take 30, and the app itself needs time to start
+        token: ${{ github.token }}
+    - shell: bash
+      env: { TOKEN: "${{ github.token }}" }
+      run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+    # A later rollback or hotfix can check this without the history of this run.
+    - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-name: ${{ inputs.image }}
+        subject-digest: ${{ inputs.digest }}
+        predicate-type: https://github.com/poc-myci/delivery/success/v1
+        predicate: ${{ steps.outcome.outputs.success }}
+        push-to-registry: true
+        create-storage-record: false

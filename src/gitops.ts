@@ -4,8 +4,10 @@ import type { Promotion } from './promotion.ts';
 
 export const GITOPS_REPO = 'poc-myci/gitops';
 const COMMIT = 'delivery/commit';
+/** In a later wave than the Deployment, so that Argo CD finishes a sync only once the app is healthy. */
+const LAST = { 'argocd.argoproj.io/sync-wave': '1' };
 
-const pathOf = (app: string, environment: string): string => `environments/${environment}/${app}.yaml`;
+export const pathOf = (app: string, environment: string): string => `environments/${environment}/${app}.yaml`;
 
 interface File {
   content: string;
@@ -35,6 +37,7 @@ export function manifest({ app, environment, image, digest, deploy, commit, run 
       kind: 'Deployment',
       metadata: { name: app, namespace, labels, annotations: { [COMMIT]: commit, 'delivery/run': run } },
       spec: {
+        progressDeadlineSeconds: 300, // then the deploy has failed
         selector: { matchLabels: labels },
         template: {
           metadata: { labels },
@@ -46,7 +49,7 @@ export function manifest({ app, environment, image, digest, deploy, commit, run 
         },
       },
     },
-    { apiVersion: 'v1', kind: 'Service', metadata: { name: app, namespace, labels }, spec: { selector: labels, ports: [{ port: deploy.port }] } },
+    { apiVersion: 'v1', kind: 'Service', metadata: { name: app, namespace, labels, annotations: LAST }, spec: { selector: labels, ports: [{ port: deploy.port }] } },
   ];
   if (deploy.postDeploy) {
     const { run: script, timeoutMinutes } = deploy.postDeploy;
@@ -78,16 +81,21 @@ export function manifest({ app, environment, image, digest, deploy, commit, run 
   return `# Written by the delivery platform. To roll back, revert a commit.\n${documents.map((document) => stringify(document, { aliasDuplicateObjects: false })).join('---\n')}`;
 }
 
-/** GitHub refuses the write when the file has changed since it was read. */
-export async function record(api: GitHub, promotion: Promotion): Promise<boolean> {
+/** Returns the commit that has the release. GitHub refuses the write when the file has changed since it was read. */
+export async function record(api: GitHub, promotion: Promotion): Promise<{ changed: boolean; commit: string }> {
   const { app, environment, digest, approvers, run } = promotion;
   const file = await read(api, app, environment);
   const content = manifest(promotion);
-  if (file && Buffer.from(file.content, 'base64').toString() === content) return false;
-  await api.put(`/repos/${GITOPS_REPO}/contents/${pathOf(app, environment)}`, {
+  const path = pathOf(app, environment);
+  if (file && Buffer.from(file.content, 'base64').toString() === content) {
+    const [latest] = await api.get<{ sha: string }[]>(`/repos/${GITOPS_REPO}/commits?path=${path}&per_page=1`);
+    if (!latest) throw new Error(`${path} has no history`);
+    return { changed: false, commit: latest.sha };
+  }
+  const { commit } = await api.put<{ commit: { sha: string } }>(`/repos/${GITOPS_REPO}/contents/${path}`, {
     message: `Release ${app} to ${environment}\n\nDigest: ${digest}\nApproved by: ${approvers.join(', ') || 'nobody, not needed'}\nRun: ${run}`,
     content: Buffer.from(content).toString('base64'),
     ...(file && { sha: file.sha }),
   });
-  return true;
+  return { changed: true, commit: commit.sha };
 }

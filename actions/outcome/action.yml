@@ -1,0 +1,12 @@
+name: outcome
+description: Waits until the cluster says how a deploy went
+inputs:
+  environment: { description: The environment of the deploy, required: true }
+  commit: { description: The commit in the GitOps repo that asked for the deploy, required: true }
+  minutes: { description: How long to wait, required: true }
+  token: { description: A token that can read public repos, required: true }
+outputs:
+  success: { description: "The success, as JSON" }
+runs:
+  using: node24
+  main: dist/index.mjs

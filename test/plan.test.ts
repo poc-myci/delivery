@@ -60,7 +60,7 @@ describe('the registry', () => {
   it.each([
     ['two apps with one image', [entry({}), entry({ app: 'b', repo: 'org/b', repositoryId: 2 })], 'used twice'],
     ['a gap in the environments', [entry({ environments: ['dev', 'prod'] })], 'without gaps'],
-    ['nobody to approve', [entry({ approvers: [] })], 'at least one approver'],
+    ['nobody to approve', [entry({ environments: ['dev', 'staging', 'prod'], approvers: [] })], 'at least one approver'],
     ['a path outside the repo', [entry({ path: '../other' })], 'relative directory'],
   ])('refuses %s', (_, apps, message) => {
     expect(() => registry(...apps)).toThrow(message);

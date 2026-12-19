@@ -1,4 +1,5 @@
-# Verifies an app, publishes and signs its image, and promotes it from environment to environment. The cluster trusts images by the name of
+# Verifies an app, publishes and signs its image, and promotes it from environment to environment. Each one
+# opens only when the image works in the one before. The cluster trusts images by the name of
 # this file and its branch, so renaming it or moving a signing job out of it breaks releases.
 name: release
 on:
@@ -52,8 +53,10 @@ jobs:
     timeout-minutes: 10
     concurrency: { group: "handoff-dev-${{ github.repository_id }}" }
     permissions: { actions: read, attestations: write, contents: read, id-token: write, packages: write, pull-requests: read }
+    outputs: { commit: "${{ steps.promote.outputs.commit }}" }
     steps:
-      - uses: $/actions/promote
+      - id: promote
+        uses: $/actions/promote
         with:
           environment: dev
           environments: ${{ needs.verify.outputs.environments }}
@@ -61,23 +64,31 @@ jobs:
           digest: ${{ needs.verify.outputs.digest }}
           deploy: ${{ needs.verify.outputs.deploy }}
 
-  approve-staging:
+  prove-dev:
     needs: [verify, handoff-dev]
-    if: contains(fromJSON(needs.verify.outputs.environments), 'staging')
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    environment: staging # waits for a reviewer. The app team can change its settings, so handoff-staging checks who approved
+    timeout-minutes: 55
+    permissions: { attestations: write, contents: read, id-token: write, packages: write }
     steps:
-      - run: echo "Reviewed"
+      - uses: $/actions/prove
+        with:
+          environment: dev
+          environments: ${{ needs.verify.outputs.environments }}
+          image: ${{ needs.verify.outputs.image }}
+          digest: ${{ needs.verify.outputs.digest }}
+          commit: ${{ needs.handoff-dev.outputs.commit }}
 
   handoff-staging:
-    needs: [verify, approve-staging]
+    needs: [verify, prove-dev]
+    if: contains(fromJSON(needs.verify.outputs.environments), 'staging')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency: { group: "handoff-staging-${{ github.repository_id }}" }
     permissions: { actions: read, attestations: write, contents: read, id-token: write, packages: write, pull-requests: read }
+    outputs: { commit: "${{ steps.promote.outputs.commit }}" }
     steps:
-      - uses: $/actions/promote
+      - id: promote
+        uses: $/actions/promote
         with:
           environment: staging
           environments: ${{ needs.verify.outputs.environments }}
@@ -85,8 +96,22 @@ jobs:
           digest: ${{ needs.verify.outputs.digest }}
           deploy: ${{ needs.verify.outputs.deploy }}
 
-  approve-prod:
+  prove-staging:
     needs: [verify, handoff-staging]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions: { attestations: write, contents: read, id-token: write, packages: write }
+    steps:
+      - uses: $/actions/prove
+        with:
+          environment: staging
+          environments: ${{ needs.verify.outputs.environments }}
+          image: ${{ needs.verify.outputs.image }}
+          digest: ${{ needs.verify.outputs.digest }}
+          commit: ${{ needs.handoff-staging.outputs.commit }}
+
+  approve-prod:
+    needs: [verify, prove-staging]
     if: contains(fromJSON(needs.verify.outputs.environments), 'prod')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -100,11 +125,27 @@ jobs:
     timeout-minutes: 10
     concurrency: { group: "handoff-prod-${{ github.repository_id }}" }
     permissions: { actions: read, attestations: write, contents: read, id-token: write, packages: write, pull-requests: read }
+    outputs: { commit: "${{ steps.promote.outputs.commit }}" }
     steps:
-      - uses: $/actions/promote
+      - id: promote
+        uses: $/actions/promote
         with:
           environment: prod
           environments: ${{ needs.verify.outputs.environments }}
           image: ${{ needs.verify.outputs.image }}
           digest: ${{ needs.verify.outputs.digest }}
           deploy: ${{ needs.verify.outputs.deploy }}
+
+  prove-prod:
+    needs: [verify, handoff-prod]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions: { attestations: write, contents: read, id-token: write, packages: write }
+    steps:
+      - uses: $/actions/prove
+        with:
+          environment: prod
+          environments: ${{ needs.verify.outputs.environments }}
+          image: ${{ needs.verify.outputs.image }}
+          digest: ${{ needs.verify.outputs.digest }}
+          commit: ${{ needs.handoff-prod.outputs.commit }}

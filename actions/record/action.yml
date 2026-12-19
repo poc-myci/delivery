@@ -3,6 +3,8 @@ description: Writes a signed promotion to the GitOps repo
 inputs:
   promotion: { description: "The promotion, as JSON", required: true }
   token: { description: A token that can write to the GitOps repo, required: true }
+outputs:
+  commit: { description: The commit in the GitOps repo that has the release }
 runs:
   using: node24
   main: dist/index.mjs

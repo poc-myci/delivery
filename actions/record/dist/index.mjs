@@ -27112,8 +27112,8 @@ var App = external_exports.strictObject({
   if (environments.some((name, i) => name !== ENVIRONMENTS[i])) {
     ctx.addIssue({ code: "custom", path: ["environments"], message: `must follow the order ${ENVIRONMENTS.join(", ")}, without gaps` });
   }
-  if (environments.length > 1 && approvers.length === 0) {
-    ctx.addIssue({ code: "custom", path: ["approvers"], message: "staging and prod need at least one approver" });
+  if (environments.includes("prod") && approvers.length === 0) {
+    ctx.addIssue({ code: "custom", path: ["approvers"], message: "prod needs at least one approver" });
   }
 });
 var Registry = external_exports.strictObject({ apps: external_exports.array(App) }).superRefine(({ apps }, ctx) => {
@@ -27134,6 +27134,13 @@ function env(name) {
   return value;
 }
 var input2 = (name) => env(`INPUT_${name.toUpperCase()}`);
+function setOutputs(values) {
+  for (const [name, value] of Object.entries(values)) {
+    if (/[\r\n]/.test(value)) throw new Error(`The output ${name} has a line break`);
+    appendFileSync(env("GITHUB_OUTPUT"), `${name}=${value}
+`);
+  }
+}
 var addSummary = (markdown) => appendFileSync(env("GITHUB_STEP_SUMMARY"), markdown);
 var escape = (text) => text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
 async function runAction(title, main) {
@@ -27168,7 +27175,7 @@ function github(token, api, request = fetch) {
     },
     async put(path, body) {
       const response = await call(path, { method: "PUT", body: JSON.stringify(body) });
-      if (!response.ok) await fail(path, response);
+      return response.ok ? await response.json() : fail(path, response);
     }
   };
 }
@@ -27177,6 +27184,7 @@ function github(token, api, request = fetch) {
 var import_yaml2 = __toESM(require_dist(), 1);
 var GITOPS_REPO = "poc-myci/gitops";
 var COMMIT = "delivery/commit";
+var LAST = { "argocd.argoproj.io/sync-wave": "1" };
 var pathOf = (app, environment) => `environments/${environment}/${app}.yaml`;
 var read = (api, app, environment) => api.find(`/repos/${GITOPS_REPO}/contents/${pathOf(app, environment)}`);
 function manifest({ app, environment, image, digest, deploy, commit, run }) {
@@ -27189,6 +27197,8 @@ function manifest({ app, environment, image, digest, deploy, commit, run }) {
       kind: "Deployment",
       metadata: { name: app, namespace, labels, annotations: { [COMMIT]: commit, "delivery/run": run } },
       spec: {
+        progressDeadlineSeconds: 300,
+        // then the deploy has failed
         selector: { matchLabels: labels },
         template: {
           metadata: { labels },
@@ -27200,7 +27210,7 @@ function manifest({ app, environment, image, digest, deploy, commit, run }) {
         }
       }
     },
-    { apiVersion: "v1", kind: "Service", metadata: { name: app, namespace, labels }, spec: { selector: labels, ports: [{ port: deploy.port }] } }
+    { apiVersion: "v1", kind: "Service", metadata: { name: app, namespace, labels, annotations: LAST }, spec: { selector: labels, ports: [{ port: deploy.port }] } }
   ];
   if (deploy.postDeploy) {
     const { run: script, timeoutMinutes } = deploy.postDeploy;
@@ -27235,8 +27245,13 @@ async function record2(api, promotion) {
   const { app, environment, digest, approvers, run } = promotion;
   const file2 = await read(api, app, environment);
   const content = manifest(promotion);
-  if (file2 && Buffer.from(file2.content, "base64").toString() === content) return false;
-  await api.put(`/repos/${GITOPS_REPO}/contents/${pathOf(app, environment)}`, {
+  const path = pathOf(app, environment);
+  if (file2 && Buffer.from(file2.content, "base64").toString() === content) {
+    const [latest] = await api.get(`/repos/${GITOPS_REPO}/commits?path=${path}&per_page=1`);
+    if (!latest) throw new Error(`${path} has no history`);
+    return { changed: false, commit: latest.sha };
+  }
+  const { commit } = await api.put(`/repos/${GITOPS_REPO}/contents/${path}`, {
     message: `Release ${app} to ${environment}
 
 Digest: ${digest}
@@ -27245,16 +27260,17 @@ Run: ${run}`,
     content: Buffer.from(content).toString("base64"),
     ...file2 && { sha: file2.sha }
   });
-  return true;
+  return { changed: true, commit: commit.sha };
 }
 
 // src/record-action.ts
 await runAction("Promotion", async () => {
   const promotion = JSON.parse(input2("promotion"));
-  const changed = await record2(github(input2("token"), env("GITHUB_API_URL")), promotion);
+  const { changed, commit } = await record2(github(input2("token"), env("GITHUB_API_URL")), promotion);
+  setOutputs({ commit });
   const { app, environment, digest, approvers } = promotion;
   addSummary(`### ${app} \u2192 ${environment}
 
-${changed ? "Released" : "Already there"}: \`${digest}\`${approvers.length ? `, approved by ${approvers.join(", ")}` : ""}
+${changed ? "Sent" : "Already there"}: \`${digest}\`${approvers.length ? `, approved by ${approvers.join(", ")}` : ""}
 `);
 });

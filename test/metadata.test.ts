@@ -16,3 +16,12 @@ it('verify / passed waits for every other job, and always runs', () => {
   expect([...passed.needs].sort()).toEqual(Object.keys(others).sort());
   expect(passed.if).toBe('always()');
 });
+
+// Requirement R4: each environment opens only after a success in the one before.
+it('a release proves each environment before the next one', () => {
+  const { jobs } = parse(readFileSync('.github/workflows/release.yml', 'utf8'));
+  expect(jobs['handoff-staging'].needs).toContain('prove-dev');
+  expect(jobs['approve-prod'].needs).toContain('prove-staging');
+  expect(jobs['handoff-prod'].needs).toContain('approve-prod');
+  for (const name of ['handoff-staging', 'approve-prod', 'handoff-prod']) expect(jobs[name].if ?? '').not.toMatch(/always|failure|cancelled/);
+});

@@ -19,9 +19,9 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 | `apps/apps.yaml` | Which apps exist, with their repo, image, environments and approvers |
 | `policy/policy.yaml` | Limits for every app |
 | `src/` | The planner, the approval rules and the writing to the GitOps repo, in TypeScript |
-| `actions/` | `plan`, `authorship`, `handoff` and `record` are built from `src/`. `scan`, `smoke`, `guard` and `promote` are shell |
+| `actions/` | `plan`, `authorship`, `handoff`, `record` and `outcome` are built from `src/`. `scan`, `smoke`, `guard`, `promote` and `prove` are shell |
 | `.github/workflows/verify.yml` | Checks, builds, scans and smoke-tests an app. Holds no credential that can push, sign or deploy |
-| `.github/workflows/release.yml` | Verifies an app, publishes and signs its image, then promotes it to dev, staging and prod |
+| `.github/workflows/release.yml` | Verifies an app, publishes and signs its image, then promotes it to dev, staging and prod. Each opens only when the image works in the one before |
 | `.github/workflows/ci.yml` | Tests the platform, and runs `verify.yml` with the small app in `test/app` |
 
 `cluster/setup.sh ENVIRONMENT APP...` makes a cluster admit only what the platform released and promoted to that environment. `cluster/argocd.sh` then installs Argo CD, which runs what `gitops` says. `cluster/test.sh` tries good and bad images in a prod cluster. The workflow `cluster` runs all three in a temporary cluster.
@@ -31,6 +31,7 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 You need Docker, [k3d](https://k3d.io), kubectl and Helm. Each environment gets a cluster and a kubeconfig of its own, so your other clusters stay as they are.
 
 ```sh
+export REPORTER_KEY=~/reporter.pem # the private key of the GitHub App poc-myci-reporter
 cluster/up.sh dev sample-app hostile-app second-app # safe to repeat
 export KUBECONFIG=~/.local/state/poc-myci/dev.kubeconfig
 kubectl get applications -n argocd
@@ -38,7 +39,7 @@ kubectl port-forward -n sample-app-dev deployment/sample-app 8080
 cluster/down.sh dev # deletes the cluster and its data
 ```
 
-Argo CD looks for changes in `gitops` about every 30 seconds.
+Argo CD looks for changes in `gitops` about every 30 seconds. It reports each result as a commit status there, and a release waits for that. So the cluster of an environment has to run while an app is released to it.
 
 App repos call the workflows on the branch `stable`. Changes land on `main` first, through a pull request. `stable` accepts only commits that passed CI:
 
