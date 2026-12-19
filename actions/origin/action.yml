@@ -1,0 +1,9 @@
+name: origin
+description: Says whether a commit is in main or a release branch, and so may go to prod
+inputs:
+  token: { description: A token that can read the repo, required: true }
+outputs:
+  prod: { description: "true when the commit may go to prod" }
+runs:
+  using: node24
+  main: dist/index.mjs

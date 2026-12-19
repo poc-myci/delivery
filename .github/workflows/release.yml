@@ -4,6 +4,8 @@
 name: release
 on:
   workflow_call:
+    inputs:
+      until: { description: "The last environment to release to: dev, staging or prod", type: string, default: prod }
 
 permissions: {}
 
@@ -80,7 +82,7 @@ jobs:
 
   handoff-staging:
     needs: [verify, prove-dev]
-    if: contains(fromJSON(needs.verify.outputs.environments), 'staging')
+    if: contains(fromJSON(needs.verify.outputs.environments), 'staging') && inputs.until != 'dev'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency: { group: "handoff-staging-${{ github.repository_id }}" }
@@ -110,9 +112,21 @@ jobs:
           digest: ${{ needs.verify.outputs.digest }}
           commit: ${{ needs.handoff-staging.outputs.commit }}
 
-  approve-prod:
+  origin: # so that nobody is asked to approve a branch that may not go to prod. handoff-prod checks it again
     needs: [verify, prove-staging]
-    if: contains(fromJSON(needs.verify.outputs.environments), 'prod')
+    if: contains(fromJSON(needs.verify.outputs.environments), 'prod') && inputs.until == 'prod'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { contents: read }
+    outputs: { prod: "${{ steps.origin.outputs.prod }}" }
+    steps:
+      - id: origin
+        uses: $/actions/origin
+        with: { token: "${{ github.token }}" }
+
+  approve-prod:
+    needs: [verify, prove-staging, origin]
+    if: needs.origin.outputs.prod == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment: prod # waits for a reviewer. The app team can change its settings, so handoff-prod checks who approved

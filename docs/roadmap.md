@@ -76,13 +76,13 @@ This puts one private key in each cluster, the first stored key of the platform.
 
 Today `guard`, the cluster policy and the promoter's trust policy accept only `main`. The check for "ahead" also refuses a branch that has diverged from what runs.
 
-- [ ] Let a person start a release from any branch, for dev or staging. A merge to `main` still starts one by itself.
+- [x] Let a person start a release from any branch, for dev or staging. A merge to `main` still starts one by itself.
 - [x] Remove the approver from staging: in `release.yml`, in the approval check and in the Terraform environments.
-- [ ] Before prod, ask GitHub whether the commit is in the ancestry of `main` or of a `release/*` branch. Refuse it otherwise, and sign the answer with the promotion.
-- [ ] Let the prod cluster trust that signed answer. A cluster cannot check ancestry itself.
-- [ ] Keep the check for "ahead" for prod only, so that branches can replace each other in dev and staging.
+- [x] Before prod, ask GitHub whether the commit is in the ancestry of `main` or of a `release/*` branch. Refuse it otherwise, and sign the answer with the promotion.
+- [x] Let the prod cluster trust that signed answer. A cluster cannot check ancestry itself.
+- [x] Keep the check for "ahead" for prod only, so that branches can replace each other in dev and staging.
 - [x] Protect `release/*` like `main`, in every repo that Terraform manages: the apps and the platform's own.
-- [ ] Show in dev and staging which branch runs and who started it, because branches share them.
+- [x] Show in dev and staging which branch runs and who started it, because branches share them.
 - [ ] Change `attack-wrong-start` in `hostile-app`: an unreviewed branch may now reach staging, but must be refused for prod.
 
 A squash merge makes a new commit. The branch's own commit is then not in the ancestry of `main`, so the result of the merge has to pass dev and staging again.

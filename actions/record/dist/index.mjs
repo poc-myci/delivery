@@ -27187,7 +27187,7 @@ var COMMIT = "delivery/commit";
 var LAST = { "argocd.argoproj.io/sync-wave": "1" };
 var pathOf = (app, environment) => `environments/${environment}/${app}.yaml`;
 var read = (api, app, environment) => api.find(`/repos/${GITOPS_REPO}/contents/${pathOf(app, environment)}`);
-function manifest({ app, environment, image, digest, deploy, commit, run }) {
+function manifest({ app, environment, image, digest, deploy, commit, branch, startedBy, run }) {
   const namespace = `${app}-${environment}`;
   const labels = { app };
   const container = { name: "app", image: `${image}@${digest}`, securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } } };
@@ -27195,7 +27195,7 @@ function manifest({ app, environment, image, digest, deploy, commit, run }) {
     {
       apiVersion: "apps/v1",
       kind: "Deployment",
-      metadata: { name: app, namespace, labels, annotations: { [COMMIT]: commit, "delivery/run": run } },
+      metadata: { name: app, namespace, labels, annotations: { [COMMIT]: commit, "delivery/branch": branch, "delivery/started-by": startedBy, "delivery/run": run } },
       spec: {
         progressDeadlineSeconds: 300,
         // then the deploy has failed
@@ -27242,7 +27242,7 @@ function manifest({ app, environment, image, digest, deploy, commit, run }) {
 ${documents.map((document) => (0, import_yaml2.stringify)(document, { aliasDuplicateObjects: false })).join("---\n")}`;
 }
 async function record2(api, promotion) {
-  const { app, environment, digest, approvers, run } = promotion;
+  const { app, environment, digest, approvers, branch, startedBy, run } = promotion;
   const file2 = await read(api, app, environment);
   const content = manifest(promotion);
   const path = pathOf(app, environment);
@@ -27255,6 +27255,7 @@ async function record2(api, promotion) {
     message: `Release ${app} to ${environment}
 
 Digest: ${digest}
+Branch: ${branch}, started by ${startedBy}
 Approved by: ${approvers.join(", ") || "nobody, not needed"}
 Run: ${run}`,
     content: Buffer.from(content).toString("base64"),

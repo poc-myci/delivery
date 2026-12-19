@@ -1,5 +1,6 @@
 import { approversOf, authorsOf, type Commit, type MergedPull, type Review } from './approval.ts';
 import type { GitHub } from './github.ts';
+import { originOf } from './origin.ts';
 import type { Deploy } from './plan.ts';
 import type { App } from './registry.ts';
 import { InputError } from './schema.ts';
@@ -13,6 +14,12 @@ export interface Promotion {
   digest: string;
   deploy: Deploy;
   commit: string;
+  /** The branch that the release started from, and who started it. */
+  branch: string;
+  startedBy: string;
+  /** The protected branch that has the commit. Only checked for prod. */
+  origin?: string;
+  /** Only checked for an environment that needs approval. */
   authors: string[];
   /** Empty for an environment that needs no approval. */
   approvers: string[];
@@ -26,6 +33,10 @@ export interface Request {
   digest: string;
   deploy: Deploy;
   commit: string;
+  branch: string;
+  startedBy: string;
+  /** Started by a person and not by a push, so it may also go back to an older commit. */
+  byHand: boolean;
   runId: string;
   runUrl: string;
   /** The commit that the environment runs now, if any. */
@@ -71,25 +82,9 @@ async function changes(api: GitHub, request: Request): Promise<Commit[]> {
   return comparison.commits;
 }
 
-/** The commits that were pushed to a pull request, even when a squash replaced them. */
-async function pushedTo(api: GitHub, repo: string, number: number): Promise<Commit[]> {
-  const commits: Commit[] = [];
-  for (let page = 1; ; page++) {
-    const batch = await api.get<Commit[]>(`/repos/${repo}/pulls/${number}/commits?per_page=${PAGE}&page=${page}`);
-    commits.push(...batch);
-    // GitHub never lists more than this, and does not say when it left some out.
-    if (commits.length >= MAX_COMMITS) throw new InputError(`Pull request #${number} has ${MAX_COMMITS} commits or more, which is too many to check who wrote them.`);
-    if (batch.length < PAGE) return commits;
-  }
-}
-
-/** Decides whether an image may go to an environment. Throws when it may not. */
-export async function promote(api: GitHub, request: Request): Promise<Promotion> {
-  const { app, environment, image, digest, deploy, commit, runId, runUrl } = request;
-  if (!(app.environments as string[]).includes(environment)) throw new InputError(`${app.app} has no environment ${environment}.`);
-  if (image !== app.image) throw new InputError(`${image} is not the image of ${app.app}.`);
-  if (!/^sha256:[0-9a-f]{64}$/.test(digest)) throw new InputError('The digest is not valid.');
-
+/** Everyone who had a hand in what this promotion would add. */
+async function authors(api: GitHub, request: Request): Promise<string[]> {
+  const { app } = request;
   const commits = await changes(api, request);
   const merged = new Map<number, MergedPull>(); // one pull request can hold many of the commits
   const changed: { commit: Commit; pulls: MergedPull[] }[] = [];
@@ -106,10 +101,41 @@ export async function promote(api: GitHub, request: Request): Promise<Promotion>
     }
     changed.push({ commit, pulls });
   }
-  const authors = authorsOf(changed);
+  return authorsOf(changed);
+}
 
-  const approvers = PROTECTED.includes(environment)
-    ? approversOf(environment, app.approvers, authors, await api.get<Review[]>(`/repos/${app.repo}/actions/runs/${runId}/approvals`))
-    : [];
-  return { app: app.app, environment, image, digest, deploy, commit, authors, approvers, run: runUrl };
+/** The commits that were pushed to a pull request, even when a squash replaced them. */
+async function pushedTo(api: GitHub, repo: string, number: number): Promise<Commit[]> {
+  const commits: Commit[] = [];
+  for (let page = 1; ; page++) {
+    const batch = await api.get<Commit[]>(`/repos/${repo}/pulls/${number}/commits?per_page=${PAGE}&page=${page}`);
+    commits.push(...batch);
+    // GitHub never lists more than this, and does not say when it left some out.
+    if (commits.length >= MAX_COMMITS) throw new InputError(`Pull request #${number} has ${MAX_COMMITS} commits or more, which is too many to check who wrote them.`);
+    if (batch.length < PAGE) return commits;
+  }
+}
+
+/** Decides whether an image may go to an environment. Throws when it may not. */
+export async function promote(api: GitHub, request: Request): Promise<Promotion> {
+  const { app, environment, image, digest, deploy, commit, branch, startedBy, runId, runUrl } = request;
+  if (!(app.environments as string[]).includes(environment)) throw new InputError(`${app.app} has no environment ${environment}.`);
+  if (image !== app.image) throw new InputError(`${image} is not the image of ${app.app}.`);
+  if (!/^sha256:[0-9a-f]{64}$/.test(digest)) throw new InputError('The digest is not valid.');
+
+  const promotion = { app: app.app, environment, image, digest, deploy, commit, branch, startedBy, run: runUrl };
+  if (!PROTECTED.includes(environment)) {
+    // Branches may replace each other here. But a slow run must not undo a newer push.
+    if (request.current && !request.byHand) {
+      const comparison = await api.find<{ status: string }>(`/repos/${app.repo}/compare/${request.current}...${commit}`);
+      if (comparison?.status === 'behind') throw new InputError(`This run is older than what the environment runs now (${request.current}).`);
+    }
+    return { ...promotion, authors: [], approvers: [] };
+  }
+
+  const origin = await originOf(api, app.repo, commit);
+  if (!origin) throw new InputError(`Commit ${commit} is not in main or a release/ branch, so it may not go to ${environment}.`);
+  const writers = await authors(api, request);
+  const reviews = await api.get<Review[]>(`/repos/${app.repo}/actions/runs/${runId}/approvals`);
+  return { ...promotion, origin, authors: writers, approvers: approversOf(environment, app.approvers, writers, reviews) };
 }

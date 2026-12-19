@@ -27,7 +27,7 @@ export async function currentCommit(api: GitHub, app: string, environment: strin
   return commit;
 }
 
-export function manifest({ app, environment, image, digest, deploy, commit, run }: Promotion): string {
+export function manifest({ app, environment, image, digest, deploy, commit, branch, startedBy, run }: Promotion): string {
   const namespace = `${app}-${environment}`;
   const labels = { app };
   const container = { name: 'app', image: `${image}@${digest}`, securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ['ALL'] } } };
@@ -35,7 +35,7 @@ export function manifest({ app, environment, image, digest, deploy, commit, run 
     {
       apiVersion: 'apps/v1',
       kind: 'Deployment',
-      metadata: { name: app, namespace, labels, annotations: { [COMMIT]: commit, 'delivery/run': run } },
+      metadata: { name: app, namespace, labels, annotations: { [COMMIT]: commit, 'delivery/branch': branch, 'delivery/started-by': startedBy, 'delivery/run': run } },
       spec: {
         progressDeadlineSeconds: 300, // then the deploy has failed
         selector: { matchLabels: labels },
@@ -83,7 +83,7 @@ export function manifest({ app, environment, image, digest, deploy, commit, run 
 
 /** Returns the commit that has the release. GitHub refuses the write when the file has changed since it was read. */
 export async function record(api: GitHub, promotion: Promotion): Promise<{ changed: boolean; commit: string }> {
-  const { app, environment, digest, approvers, run } = promotion;
+  const { app, environment, digest, approvers, branch, startedBy, run } = promotion;
   const file = await read(api, app, environment);
   const content = manifest(promotion);
   const path = pathOf(app, environment);
@@ -93,7 +93,7 @@ export async function record(api: GitHub, promotion: Promotion): Promise<{ chang
     return { changed: false, commit: latest.sha };
   }
   const { commit } = await api.put<{ commit: { sha: string } }>(`/repos/${GITOPS_REPO}/contents/${path}`, {
-    message: `Release ${app} to ${environment}\n\nDigest: ${digest}\nApproved by: ${approvers.join(', ') || 'nobody, not needed'}\nRun: ${run}`,
+    message: `Release ${app} to ${environment}\n\nDigest: ${digest}\nBranch: ${branch}, started by ${startedBy}\nApproved by: ${approvers.join(', ') || 'nobody, not needed'}\nRun: ${run}`,
     content: Buffer.from(content).toString('base64'),
     ...(file && { sha: file.sha }),
   });

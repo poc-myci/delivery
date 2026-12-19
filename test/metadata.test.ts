@@ -21,7 +21,9 @@ it('verify / passed waits for every other job, and always runs', () => {
 it('a release proves each environment before the next one', () => {
   const { jobs } = parse(readFileSync('.github/workflows/release.yml', 'utf8'));
   expect(jobs['handoff-staging'].needs).toContain('prove-dev');
-  expect(jobs['approve-prod'].needs).toContain('prove-staging');
+  expect(jobs['origin'].needs).toContain('prove-staging');
+  expect(jobs['approve-prod'].needs).toEqual(expect.arrayContaining(['prove-staging', 'origin']));
+  expect(jobs['approve-prod'].if).toContain('needs.origin.outputs.prod');
   expect(jobs['handoff-prod'].needs).toContain('approve-prod');
   for (const name of ['handoff-staging', 'approve-prod', 'handoff-prod']) expect(jobs[name].if ?? '').not.toMatch(/always|failure|cancelled/);
 });

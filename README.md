@@ -19,7 +19,7 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 | `apps/apps.yaml` | Which apps exist, with their repo, image, environments and approvers |
 | `policy/policy.yaml` | Limits for every app |
 | `src/` | The planner, the approval rules and the writing to the GitOps repo, in TypeScript |
-| `actions/` | `plan`, `authorship`, `handoff`, `record` and `outcome` are built from `src/`. `scan`, `smoke`, `guard`, `promote` and `prove` are shell |
+| `actions/` | `plan`, `authorship`, `handoff`, `record`, `outcome` and `origin` are built from `src/`. `scan`, `smoke`, `guard`, `promote` and `prove` are shell |
 | `.github/workflows/verify.yml` | Checks, builds, scans and smoke-tests an app. Holds no credential that can push, sign or deploy |
 | `.github/workflows/release.yml` | Verifies an app, publishes and signs its image, then promotes it to dev, staging and prod. Each opens only when the image works in the one before |
 | `.github/workflows/ci.yml` | Tests the platform, and runs `verify.yml` with the small app in `test/app` |
@@ -63,6 +63,16 @@ postDeploy: # optional. Runs in the cluster after each deploy, from the app's ow
   run: node smoke/orders.js # APP_URL is the app's address
   timeoutMinutes: 5 # optional
 ```
+
+## Release a branch
+
+A merge to `main` is released by itself. Any other branch can go to dev and staging, without a pull request or an approver:
+
+```sh
+gh workflow run delivery --ref my-branch -f until=dev # or staging
+```
+
+Branches share dev and staging, so the last one wins. The annotations of the Deployment, and the commit in `gitops`, say which branch runs and who started it. Prod accepts only a commit that is in `main` or in a branch that begins with `release/`.
 
 ## Add an app
 

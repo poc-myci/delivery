@@ -12,6 +12,9 @@ const request: Request = {
   digest: `sha256:${'d'.repeat(64)}`,
   deploy: { port: 8080, path: '/health' },
   commit: sha('2'),
+  branch: 'main',
+  startedBy: 'cat',
+  byHand: false,
   runId: '7',
   runUrl: 'https://run',
   current: sha('1'),
@@ -36,6 +39,8 @@ function fake(answers: Record<string, unknown>) {
   return { api, puts };
 }
 
+const RELEASES = '/repos/org/a/git/matching-refs/heads/release/?per_page=100';
+const inMain = `/repos/org/a/compare/${sha('2')}...main`;
 const history = (overrides: Record<string, unknown> = {}) =>
   fake({
     [`/repos/org/a/compare/${sha('1')}...${sha('2')}`]: { status: 'ahead', total_commits: 2, commits: [commit('x', 'ben'), commit(sha('2'), 'cat')] },
@@ -46,6 +51,8 @@ const history = (overrides: Record<string, unknown> = {}) =>
     ],
     '/repos/org/a/pulls/5/commits?per_page=100&page=1': [commit('y', 'dan'), commit('z', 'eve')],
     '/repos/org/a/actions/runs/7/approvals': approvedBy('ana'),
+    [RELEASES]: [],
+    [inMain]: { status: 'ahead' },
     ...overrides,
   }).api;
 
@@ -106,6 +113,32 @@ describe('a promotion', () => {
     });
   });
 
+  describe('from a branch', () => {
+    const compare = `/repos/org/a/compare/${sha('1')}...${sha('2')}`;
+    const unmerged = { [inMain]: { status: 'diverged' } };
+
+    it('is refused for prod when the commit is in no protected branch', async () => {
+      await expect(promote(history(unmerged), request)).rejects.toThrow('release/ branch');
+      const release = { [RELEASES]: [{ ref: 'refs/heads/release/1', object: { sha: 'r' } }], [`/repos/org/a/compare/${sha('2')}...r`]: { status: 'behind' } };
+      await expect(promote(history({ ...unmerged, ...release }), request)).rejects.toThrow('release/ branch');
+    });
+
+    it('may go to prod when the commit is in a release branch', async () => {
+      const release = { [RELEASES]: [{ ref: 'refs/heads/release/1', object: { sha: 'r' } }], [`/repos/org/a/compare/${sha('2')}...r`]: { status: 'identical' } };
+      expect(await promote(history({ ...unmerged, ...release }), request)).toMatchObject({ origin: 'release/1', approvers: ['ana'] });
+    });
+
+    it.each(['dev', 'staging'])('may replace another branch in %s', async (environment) => {
+      expect(await promote(fake({ [compare]: { status: 'diverged' } }).api, { ...request, environment })).toMatchObject({ environment, branch: 'main', startedBy: 'cat' });
+    });
+
+    it('may go back to an older commit in dev only when a person asks', async () => {
+      const { api } = fake({ [compare]: { status: 'behind' } });
+      await expect(promote(api, { ...request, environment: 'dev' })).rejects.toThrow('older than');
+      expect(await promote(api, { ...request, environment: 'dev', byHand: true })).toMatchObject({ environment: 'dev' });
+    });
+  });
+
   it.each(['dev', 'staging'])('to %s needs no approval', async (environment) => {
     const api = history({ '/repos/org/a/actions/runs/7/approvals': [] });
     expect((await promote(api, { ...request, environment })).approvers).toEqual([]);
@@ -121,7 +154,7 @@ describe('a promotion', () => {
 });
 
 describe('the GitOps repo', () => {
-  const promotion = { app: 'a', environment: 'prod', image: 'i', digest: 'sha256:d', deploy: { port: 8080, path: '/health' }, commit: sha('2'), authors: [], approvers: ['ana'], run: 'https://run' };
+  const promotion = { app: 'a', environment: 'prod', image: 'i', digest: 'sha256:d', deploy: { port: 8080, path: '/health' }, commit: sha('2'), branch: 'feature/x', startedBy: 'cat', authors: [], approvers: ['ana'], run: 'https://run' };
   const path = '/repos/poc-myci/gitops/contents/environments/prod/a.yaml';
   const file = (content: string) => ({ content: Buffer.from(content).toString('base64'), sha: 'old' });
 

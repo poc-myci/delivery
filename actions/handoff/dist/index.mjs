@@ -27235,20 +27235,31 @@ function peopleOf(commits) {
   )];
 }
 function authorsOf(changes2) {
-  const authors = changes2.flatMap(({ commit, pulls }) => {
+  const authors2 = changes2.flatMap(({ commit, pulls }) => {
     requireSignature(commit);
     const own2 = pulls.length === 0 ? peopleOf([commit]) : isMergeByGitHub(commit) ? [] : [loginOf(commit.author, "author", commit.sha)];
     return [...own2, ...pulls.flatMap(({ user, commits }) => [...user ? [user.login] : [], ...peopleOf(commits)])];
   });
-  return [...new Set(authors)];
+  return [...new Set(authors2)];
 }
-function approversOf(environment, team, authors, history2) {
+function approversOf(environment, team, authors2, history2) {
   const has = (logins, login) => logins.some((other) => other.toLowerCase() === login.toLowerCase());
-  const valid = history2.filter(({ state, environments }) => state === "approved" && environments.some(({ name }) => name === environment)).flatMap(({ user }) => user ? [user.login] : []).filter((login) => has(team, login) && !has(authors, login));
+  const valid = history2.filter(({ state, environments }) => state === "approved" && environments.some(({ name }) => name === environment)).flatMap(({ user }) => user ? [user.login] : []).filter((login) => has(team, login) && !has(authors2, login));
   if (valid.length === 0) {
-    throw new InputError(`${environment} needs approval by one of its approvers (${team.join(", ")}) who did not write the change (${authors.join(", ")}).`);
+    throw new InputError(`${environment} needs approval by one of its approvers (${team.join(", ")}) who did not write the change (${authors2.join(", ")}).`);
   }
   return [...new Set(valid)];
+}
+
+// src/origin.ts
+async function originOf(api, repo, commit) {
+  const releases = await api.get(`/repos/${repo}/git/matching-refs/heads/release/?per_page=100`);
+  const branches = [{ name: "main", head: "main" }, ...releases.map(({ ref, object: object2 }) => ({ name: ref.replace("refs/heads/", ""), head: object2.sha }))];
+  for (const { name, head } of branches) {
+    const { status } = await api.get(`/repos/${repo}/compare/${commit}...${head}`);
+    if (status === "ahead" || status === "identical") return name;
+  }
+  return void 0;
 }
 
 // src/promotion.ts
@@ -27283,6 +27294,26 @@ async function changes(api, request) {
   if (comparison.commits.length !== comparison.total_commits) throw tooMany();
   return comparison.commits;
 }
+async function authors(api, request) {
+  const { app } = request;
+  const commits = await changes(api, request);
+  const merged = /* @__PURE__ */ new Map();
+  const changed = [];
+  for (const commit of commits) {
+    const pulls = [];
+    const found = await api.get(
+      `/repos/${app.repo}/commits/${commit.sha}/pulls?per_page=100`
+    );
+    for (const { number: number4, user, merged_at } of found) {
+      if (merged_at === null) continue;
+      const pull = merged.get(number4) ?? { user, commits: await pushedTo(api, app.repo, number4) };
+      merged.set(number4, pull);
+      pulls.push(pull);
+    }
+    changed.push({ commit, pulls });
+  }
+  return authorsOf(changed);
+}
 async function pushedTo(api, repo, number4) {
   const commits = [];
   for (let page = 1; ; page++) {
@@ -27293,29 +27324,23 @@ async function pushedTo(api, repo, number4) {
   }
 }
 async function promote(api, request) {
-  const { app, environment, image, digest, deploy, commit, runId, runUrl } = request;
+  const { app, environment, image, digest, deploy, commit, branch, startedBy, runId, runUrl } = request;
   if (!app.environments.includes(environment)) throw new InputError(`${app.app} has no environment ${environment}.`);
   if (image !== app.image) throw new InputError(`${image} is not the image of ${app.app}.`);
   if (!/^sha256:[0-9a-f]{64}$/.test(digest)) throw new InputError("The digest is not valid.");
-  const commits = await changes(api, request);
-  const merged = /* @__PURE__ */ new Map();
-  const changed = [];
-  for (const commit2 of commits) {
-    const pulls = [];
-    const found = await api.get(
-      `/repos/${app.repo}/commits/${commit2.sha}/pulls?per_page=100`
-    );
-    for (const { number: number4, user, merged_at } of found) {
-      if (merged_at === null) continue;
-      const pull = merged.get(number4) ?? { user, commits: await pushedTo(api, app.repo, number4) };
-      merged.set(number4, pull);
-      pulls.push(pull);
+  const promotion = { app: app.app, environment, image, digest, deploy, commit, branch, startedBy, run: runUrl };
+  if (!PROTECTED.includes(environment)) {
+    if (request.current && !request.byHand) {
+      const comparison = await api.find(`/repos/${app.repo}/compare/${request.current}...${commit}`);
+      if (comparison?.status === "behind") throw new InputError(`This run is older than what the environment runs now (${request.current}).`);
     }
-    changed.push({ commit: commit2, pulls });
+    return { ...promotion, authors: [], approvers: [] };
   }
-  const authors = authorsOf(changed);
-  const approvers = PROTECTED.includes(environment) ? approversOf(environment, app.approvers, authors, await api.get(`/repos/${app.repo}/actions/runs/${runId}/approvals`)) : [];
-  return { app: app.app, environment, image, digest, deploy, commit, authors, approvers, run: runUrl };
+  const origin = await originOf(api, app.repo, commit);
+  if (!origin) throw new InputError(`Commit ${commit} is not in main or a release/ branch, so it may not go to ${environment}.`);
+  const writers = await authors(api, request);
+  const reviews = await api.get(`/repos/${app.repo}/actions/runs/${runId}/approvals`);
+  return { ...promotion, origin, authors: writers, approvers: approversOf(environment, app.approvers, writers, reviews) };
 }
 
 // src/handoff-action.ts
@@ -27330,6 +27355,9 @@ await runAction("Promotion", async () => {
     digest: input2("digest"),
     deploy: JSON.parse(input2("deploy")),
     commit: env("GITHUB_SHA"),
+    branch: env("GITHUB_REF_NAME"),
+    startedBy: env("GITHUB_TRIGGERING_ACTOR"),
+    byHand: env("GITHUB_EVENT_NAME") === "workflow_dispatch",
     runId: env("GITHUB_RUN_ID"),
     runUrl: `${env("GITHUB_SERVER_URL")}/${env("GITHUB_REPOSITORY")}/actions/runs/${env("GITHUB_RUN_ID")}`,
     current: await currentCommit(api, app.app, environment)

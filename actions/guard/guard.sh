@@ -7,7 +7,11 @@ refuse() {
   exit 1
 }
 
-[ "$GITHUB_EVENT_NAME" = push ] || refuse "Only a push can release, and this run was started by $GITHUB_EVENT_NAME."
-[ -n "$DEFAULT_BRANCH" ] && [ "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH" ] || refuse "Only the default branch can release."
+case $GITHUB_EVENT_NAME in
+  push | workflow_dispatch) ;;
+  *) refuse "Only a push or a person can release, and this run was started by $GITHUB_EVENT_NAME." ;;
+esac
+# Any branch may go to dev and staging. The promotion to prod checks where the commit came from.
+[[ "$GITHUB_REF" == refs/heads/?* ]] || refuse "Only a branch can release."
 [ "$RUNNER_ENVIRONMENT" = github-hosted ] || refuse "Releases run only on machines that GitHub hosts."
 [ "$ENVIRONMENTS" != '[]' ] || refuse "This app has no environments in the platform's registry."
