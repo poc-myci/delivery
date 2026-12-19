@@ -22,6 +22,13 @@ apps:
     environments: [dev, staging, prod]
     approvers: [lukewpc]
 
+  - app: second-app
+    repo: poc-myci/second-app
+    repositoryId: 1503290203
+    image: ghcr.io/poc-myci/second-app
+    environments: [dev, staging]
+    approvers: [lukewpc]
+
   # A small app in this repo, so that CI can run the real workflow. It is never released.
   - app: self-test
     repo: poc-myci/delivery

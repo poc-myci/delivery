@@ -46,6 +46,14 @@ checks:
 smoke: { port: 8080, path: /health }
 ```
 
+## Add an app
+
+1. The app team creates a public repo with its code, a `Dockerfile` and a `delivery.yaml`, and without workflow files.
+2. Add the app to `apps/apps.yaml` in a pull request. After merging, wait for CI on `main` and move `stable`.
+3. By hand: add a trust policy for the repo to the GitHub App `poc-myci-promoter`, as [the checklist](docs/terraform-plan.md#by-hand) describes.
+4. Plan and apply [`github-config`](https://github.com/poc-myci/github-config). It creates the environments, the workflow files and then the branch rule. The workflow file starts the first release.
+5. By hand: make the app's package public after that release, so that the cluster can read it. This cannot be undone.
+
 ## Develop
 
 ```sh
