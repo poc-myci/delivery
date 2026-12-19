@@ -7269,7 +7269,7 @@ var require_public_api = __commonJS({
       }
       return doc;
     }
-    function parse4(src, reviver, options) {
+    function parse5(src, reviver, options) {
       let _reviver = void 0;
       if (typeof reviver === "function") {
         _reviver = reviver;
@@ -7310,7 +7310,7 @@ var require_public_api = __commonJS({
         return value.toString(options);
       return new Document.Document(value, _replacer, options).toString(options);
     }
-    exports.parse = parse4;
+    exports.parse = parse5;
     exports.parseAllDocuments = parseAllDocuments2;
     exports.parseDocument = parseDocument;
     exports.stringify = stringify2;
@@ -9231,18 +9231,18 @@ var validateAsync = async (schema, value, _ctx) => {
   return result.issues.length === 0;
 };
 var _encode = (_Err) => {
-  const parse4 = _parse(_Err);
+  const parse5 = _parse(_Err);
   const fn = (schema, value, _ctx, _params) => {
     const ctx = _ctx ? { ..._ctx, direction: "backward" } : { direction: "backward" };
-    return parse4(schema, value, ctx, finalizeParams(fn, _params));
+    return parse5(schema, value, ctx, finalizeParams(fn, _params));
   };
   return fn;
 };
 var encode = /* @__PURE__ */ _encode($ZodRealError);
 var _decode = (_Err) => {
-  const parse4 = _parse(_Err);
+  const parse5 = _parse(_Err);
   const fn = (schema, value, _ctx, _params) => {
-    return parse4(schema, value, _ctx, finalizeParams(fn, _params));
+    return parse5(schema, value, _ctx, finalizeParams(fn, _params));
   };
   return fn;
 };
@@ -10737,7 +10737,7 @@ function capSize(inst, size) {
   if (!caps.length)
     return;
   const cap = Math.min(...caps.map((c) => c[0]));
-  const parse4 = inst._zod.parse;
+  const parse5 = inst._zod.parse;
   inst._zod.parse = (payload, ctx) => {
     const n = size(payload.value);
     if (n > cap && !ctx?.skipChecks && ctx?.direction !== "backward") {
@@ -10751,7 +10751,7 @@ function capSize(inst, size) {
         }
       }
     }
-    return parse4(payload, ctx);
+    return parse5(payload, ctx);
   };
 }
 var arraySize = (input3) => Array.isArray(input3) ? input3.length : -1;
@@ -27184,24 +27184,49 @@ function github(token, api, request = fetch) {
 var import_yaml2 = __toESM(require_dist(), 1);
 var GITOPS_REPO = "poc-myci/gitops";
 var COMMIT = "delivery/commit";
-var LAST = { "argocd.argoproj.io/sync-wave": "1" };
+var wave = (number4) => ({ "argocd.argoproj.io/sync-wave": String(number4) });
 var pathOf = (app, environment) => `environments/${environment}/${app}.yaml`;
 var read = (api, app, environment) => api.find(`/repos/${GITOPS_REPO}/contents/${pathOf(app, environment)}`);
-function manifest({ app, environment, image, digest, deploy, commit, run }) {
+var textOf = (file2) => Buffer.from(file2.content, "base64").toString();
+var parse4 = (file2) => (0, import_yaml2.parseAllDocuments)(textOf(file2)).map((document) => document.toJS());
+function manifest({ app, environment, image, digest, deploy, commit, run }, first) {
   const namespace = `${app}-${environment}`;
   const labels = { app };
+  const preview = `${app}-preview`;
   const container = { name: "app", image: `${image}@${digest}`, securityContext: { runAsNonRoot: true, allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } } };
+  const service = (name) => ({ apiVersion: "v1", kind: "Service", metadata: { name, namespace, labels }, spec: { selector: labels, ports: [{ port: deploy.port }] } });
+  const { postDeploy } = deploy;
   const documents = [
+    service(app),
+    service(preview),
     {
-      apiVersion: "apps/v1",
-      kind: "Deployment",
-      metadata: { name: app, namespace, labels, annotations: { [COMMIT]: commit, "delivery/run": run } },
+      apiVersion: "argoproj.io/v1alpha1",
+      kind: "Rollout",
+      metadata: { name: app, namespace, labels, annotations: { [COMMIT]: commit, "delivery/run": run, ...wave(1) } },
       spec: {
         progressDeadlineSeconds: 300,
         // then the deploy has failed
         selector: { matchLabels: labels },
+        strategy: {
+          blueGreen: {
+            activeService: app,
+            previewService: preview,
+            ...postDeploy && {
+              prePromotionAnalysis: {
+                templates: [{ templateName: "post-deploy", clusterScope: true }],
+                args: [
+                  { name: "image", value: container.image },
+                  { name: "script", value: postDeploy.run },
+                  { name: "url", value: `http://${preview}:${deploy.port}` },
+                  { name: "seconds", value: String(postDeploy.timeoutMinutes * 60) }
+                ]
+              }
+            }
+          }
+        },
         template: {
-          metadata: { labels },
+          // The commit gives each release new pods. Without them, a release with the same image would not be tested.
+          metadata: { labels, annotations: { [COMMIT]: commit } },
           spec: {
             automountServiceAccountToken: false,
             // Without it, Argo CD would call an app healthy that runs but does not answer.
@@ -27210,10 +27235,11 @@ function manifest({ app, environment, image, digest, deploy, commit, run }) {
         }
       }
     },
-    { apiVersion: "v1", kind: "Service", metadata: { name: app, namespace, labels, annotations: LAST }, spec: { selector: labels, ports: [{ port: deploy.port }] } }
+    // Argo CD waits for the health of a wave only when another one follows. Without this last object,
+    // it would report a success before the new version was tested.
+    { apiVersion: "v1", kind: "ConfigMap", metadata: { name: `${app}-released`, namespace, labels, annotations: wave(2) }, data: { commit } }
   ];
-  if (deploy.postDeploy) {
-    const { run: script, timeoutMinutes } = deploy.postDeploy;
+  if (postDeploy && first) {
     documents.push({
       apiVersion: "batch/v1",
       kind: "Job",
@@ -27231,8 +27257,8 @@ function manifest({ app, environment, image, digest, deploy, commit, run }) {
           spec: {
             automountServiceAccountToken: false,
             restartPolicy: "Never",
-            activeDeadlineSeconds: timeoutMinutes * 60,
-            containers: [{ ...container, command: ["sh", "-c", script], env: [{ name: "APP_URL", value: `http://${app}:${deploy.port}` }] }]
+            activeDeadlineSeconds: postDeploy.timeoutMinutes * 60,
+            containers: [{ ...container, command: ["sh", "-c", postDeploy.run], env: [{ name: "APP_URL", value: `http://${app}:${deploy.port}` }] }]
           }
         }
       }
@@ -27244,9 +27270,9 @@ ${documents.map((document) => (0, import_yaml2.stringify)(document, { aliasDupli
 async function record2(api, promotion) {
   const { app, environment, digest, approvers, run } = promotion;
   const file2 = await read(api, app, environment);
-  const content = manifest(promotion);
+  const content = manifest(promotion, !file2 || !parse4(file2).some((document) => document?.kind === "Rollout"));
   const path = pathOf(app, environment);
-  if (file2 && Buffer.from(file2.content, "base64").toString() === content) {
+  if (file2 && [content, manifest(promotion, true)].includes(textOf(file2))) {
     const [latest] = await api.get(`/repos/${GITOPS_REPO}/commits?path=${path}&per_page=1`);
     if (!latest) throw new Error(`${path} has no history`);
     return { changed: false, commit: latest.sha };
