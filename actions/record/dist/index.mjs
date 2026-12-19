@@ -27190,7 +27190,7 @@ var read = (api, app, environment) => api.find(`/repos/${GITOPS_REPO}/contents/$
 function manifest({ app, environment, image, digest, deploy, commit, run }) {
   const namespace = `${app}-${environment}`;
   const labels = { app };
-  const container = { name: "app", image: `${image}@${digest}`, securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } } };
+  const container = { name: "app", image: `${image}@${digest}`, securityContext: { runAsNonRoot: true, allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } } };
   const documents = [
     {
       apiVersion: "apps/v1",
