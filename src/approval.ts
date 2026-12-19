@@ -26,6 +26,13 @@ export interface MergedPull {
   commits: Commit[];
 }
 
+/** Without a signature, the author of a commit is only a claim: Git accepts any name and address. */
+function requireSignature({ sha, commit }: Commit): void {
+  if (commit.verification?.verified !== true) {
+    throw new InputError(`Commit ${sha} has no signature that GitHub could verify, so nobody can be ruled out as its author. See docs.github.com/authentication/managing-commit-signature-verification.`);
+  }
+}
+
 /** Without an account there is nobody to compare an approver with. */
 function loginOf(user: { login: string } | null, role: string, sha: string): string {
   if (!user) {
@@ -35,14 +42,15 @@ function loginOf(user: { login: string } | null, role: string, sha: string): str
 }
 
 /** Who wrote a commit, and who made it: one person can commit under the name of another. */
-export const peopleOf = (commits: Commit[]): string[] => [
-  ...new Set(
+export function peopleOf(commits: Commit[]): string[] {
+  commits.forEach(requireSignature);
+  return [...new Set(
     commits
       .filter((commit) => !isMergeByGitHub(commit))
       .flatMap(({ sha, author, committer }) => [loginOf(author, 'author', sha), loginOf(committer, 'committer', sha)])
       .filter((login) => login !== 'web-flow'), // GitHub itself, for a commit made on its website
-  ),
-];
+  )];
+}
 
 /**
  * Everyone who had a hand in a change. A squash keeps one author of a pull request, so the commits
@@ -50,6 +58,7 @@ export const peopleOf = (commits: Commit[]): string[] => [
  */
 export function authorsOf(changes: { commit: Commit; pulls: MergedPull[] }[]): string[] {
   const authors = changes.flatMap(({ commit, pulls }) => {
+    requireSignature(commit);
     // The committer of a commit from a pull request may be whoever merged it, who wrote nothing.
     const own = pulls.length === 0 ? peopleOf([commit]) : isMergeByGitHub(commit) ? [] : [loginOf(commit.author, 'author', commit.sha)];
     return [...own, ...pulls.flatMap(({ user, commits }) => [...(user ? [user.login] : []), ...peopleOf(commits)])];

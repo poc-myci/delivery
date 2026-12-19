@@ -23,7 +23,7 @@ describe('approval', () => {
 
 describe('the authors of a change', () => {
   const commit = (login: string | null, fields: object = {}) => ({
-    sha: 'abc', author: login ? { login } : null, committer: login ? { login } : null, parents: [{}], commit: {}, ...fields,
+    sha: 'abc', author: login ? { login } : null, committer: login ? { login } : null, parents: [{}], commit: { verification: { verified: true } }, ...fields,
   });
   const merge = { parents: [{}, {}], committer: { login: 'web-flow' }, commit: { verification: { verified: true } } };
 
@@ -50,11 +50,15 @@ describe('the authors of a change', () => {
     expect(authorsOf([{ commit: commit('ben', { committer: { login: 'ana' } }), pulls: [pull('ben', commit('ben'))] }])).toEqual(['ben']); // a rebase
   });
 
-  it.each([
-    ['made by hand', { ...merge, committer: { login: 'ana' } }],
-    ['that only claims to be from GitHub', { ...merge, commit: { verification: { verified: false } } }],
-  ])('include who wrote a merge %s', (_, fields) => {
-    expect(authorsOf(alone(commit('ana', fields)))).toEqual(['ana']);
+  it('include who wrote a merge made by hand', () => {
+    expect(authorsOf(alone(commit('ana', { ...merge, committer: { login: 'ana' } })))).toEqual(['ana']);
+  });
+
+  it('must have signed, also in a pull request and for a merge that claims to be from GitHub', () => {
+    const unsigned = { commit: { verification: { verified: false } } };
+    expect(() => authorsOf(alone(commit('ana', unsigned)))).toThrow('signature');
+    expect(() => authorsOf(alone(commit('ana', { ...merge, ...unsigned })))).toThrow('signature');
+    expect(() => authorsOf([{ commit: commit('ben'), pulls: [pull('ben', commit('ben', unsigned))] }])).toThrow('signature');
   });
 
   it('must all be known, also in a pull request that was squashed', () => {

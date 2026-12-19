@@ -27149,18 +27149,24 @@ async function runAction(title, main) {
 
 // src/approval.ts
 var isMergeByGitHub = ({ parents, committer, commit }) => parents.length > 1 && committer?.login === "web-flow" && commit.verification?.verified === true;
+function requireSignature({ sha, commit }) {
+  if (commit.verification?.verified !== true) {
+    throw new InputError(`Commit ${sha} has no signature that GitHub could verify, so nobody can be ruled out as its author. See docs.github.com/authentication/managing-commit-signature-verification.`);
+  }
+}
 function loginOf(user, role, sha) {
   if (!user) {
     throw new InputError(`The ${role} of commit ${sha} has no GitHub account, so nobody can be ruled out as its author. Its email address must belong to an account: see github.com/settings/emails.`);
   }
   return user.login;
 }
-var peopleOf = (commits) => [
-  ...new Set(
+function peopleOf(commits) {
+  commits.forEach(requireSignature);
+  return [...new Set(
     commits.filter((commit) => !isMergeByGitHub(commit)).flatMap(({ sha, author, committer }) => [loginOf(author, "author", sha), loginOf(committer, "committer", sha)]).filter((login) => login !== "web-flow")
     // GitHub itself, for a commit made on its website
-  )
-];
+  )];
+}
 
 // src/github.ts
 function github(token, api, request = fetch) {
