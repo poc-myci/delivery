@@ -1,26 +1,31 @@
 # Plan of action
 
-The platform proves that an image was checked, signed and approved. It does not yet run one. This plan closes the gaps in approval, deploys with Argo CD, and meets the [requirements](requirements.md) R1 to R4. It also adds the paths that teams need on a bad day: rollback and hotfix.
+The platform proves that an image was checked, signed and approved, and Argo CD runs it in three local clusters. This plan closes the gaps that are left, releases gradually with Argo Rollouts, and meets the [requirements](requirements.md) R1 to R4. It also adds the paths that teams need on a bad day: rollback and hotfix.
 
 **The goal is one demo on a live cluster:** a bad release reaches prod, is rolled back in minutes, and is fixed with a hotfix that a second person approved.
 
-**Status (19 December 2026):** steps 1 to 3 are done and run for every app, except for what is still open below. Of step 4, staging has no approver and release branches are protected. [`terraform-plan.md`](terraform-plan.md) covers the GitHub setup and continues separately.
+**Status (19 December 2026):** steps 1 to 3 run for every app, except for what is still open below. `sample-app` has gone through dev, staging and prod, with a second person's approval. [`terraform-plan.md`](terraform-plan.md) covers the GitHub setup and continues separately.
 
 ## Order
 
-| Step | Result | Meets | Needs |
-| --- | --- | --- | --- |
-| 1. Make approval sound | Nobody can approve their own change, and somebody else can approve it | - | A second person |
-| 2. Deploy with Argo CD | A promotion starts a pod | - | - |
-| 3. Prove each environment | Staging needs a good dev, and prod needs a good staging | R4 | 2 |
-| 4. Open dev and staging to branches | Any branch deploys there. Prod takes only `main` and `release/*` | R1 | 3 |
-| 5. Run a useful app | Config, resources, probes and a Service | - | 2 |
-| 6. Provision infrastructure | Approved Terraform modules, with outputs in the app's config | R2, R3 | 5, a cloud account |
-| 7. Roll back | One request, without write access to `gitops` | - | 2 |
-| 8. Hotfix | A fix reaches prod through staging, without the rest of `main` | R4.4 | 1, 3, 4 |
-| 9. Onboard without hand work | One pull request adds an app | - | Terraform step 4 |
+The numbers are names, and do not change. Work goes from top to bottom.
 
-Steps 1 and 2 can run at the same time. The demo needs steps 1, 2, 3, 4, 7 and 8.
+| Step | Result | Meets | Needs | State |
+| --- | --- | --- | --- | --- |
+| 1. Make approval sound | Nobody can approve their own change, and somebody else can approve it | - | A second person | Live, 2 items open |
+| 2. Deploy with Argo CD | A promotion starts a pod | - | - | Live |
+| 3. Prove each environment | Staging needs a good dev, and prod needs a good staging | R4 | 2 | Live |
+| 10. Close the gaps around a promotion | Write access to `gitops` gives little control over what runs | - | An organization setting | **Next**, partly live |
+| 11. Replace the trust policies | One rule lets `release.yml` promote, for any app and branch | - | 10, a cloud account | Designed |
+| 4. Open dev and staging to branches | Any branch deploys there. Prod takes only `main` and `release/*` | R1 | 3, 11 | In review, `delivery` #12 |
+| 12. Release with Argo Rollouts | Tests pass before users reach a new version | R4 | 10 | Not started |
+| 7. Roll back | One request, without write access to `gitops` | R4.5 | 12 | Not started |
+| 8. Hotfix | A fix reaches prod through staging, without the rest of `main` | R4.4 | 1, 3, 4 | Not started |
+| 5. Run a useful app | Config and resources, covered by the approval | - | 2 | Partly built |
+| 6. Provision infrastructure | Approved Terraform modules, with outputs in the app's config | R2, R3 | 5, a cloud account | Not started |
+| 9. Onboard without hand work | One pull request adds an app | - | 11, Terraform step 4 | Not started |
+
+Step 10 needs no decision about the cloud, so it can start now. Step 12 can run at the same time as step 11. The demo needs every step down to step 8.
 
 ## 1. Make approval sound
 
@@ -102,9 +107,9 @@ runtime:
 ```
 
 - [ ] Add `runtime` to the strict schema, with limits in `policy.yaml`.
-- [ ] Write a Service and probes from the port and path of `smoke`.
-- [ ] Keep one file per app, with several YAML documents, so that a promotion stays one commit. `currentCommit` and `cluster/test.sh` must learn to read it.
-- [ ] Sign a hash of the settings with the promotion, so that the approval covers them.
+- [x] Write a Service and a readiness probe from the port and path of `smoke`.
+- [x] Keep one file per app, with several YAML documents, so that a promotion stays one commit.
+- [ ] Sign a hash of the settings and of the `postDeploy` command with the promotion, so that the approval covers them. Find a way for the cluster to check it: Argo CD cannot, and an environment variable such as `NODE_OPTIONS` can run code in a good image.
 - [ ] Leave secrets out until an app needs one. They never come from Terraform outputs. Name them in `delivery.yaml`, and keep the values in a secret store.
 
 *Done when* `sample-app` answers through its Service with a setting that differs between dev and prod.
@@ -148,6 +153,7 @@ An image that was promoted once still has its signed promotion, so the cluster a
 - [ ] Treat the text of the issue as data. Accept only a release of that app with a signed success in staging or prod. It does not go through staging again.
 - [ ] Hold the environment after a rollback. Today the next merge would bring the bad commit back. An approver lifts the hold with the release that has the fix.
 - [ ] Require a check in `gitops` pull requests: a manifest must equal one that the platform wrote before.
+- [ ] Work with the rollback of step 12: Rollouts goes back by itself when a new version fails its tests. This step covers a version that users already reach.
 - [ ] Retry a write to `gitops` after a conflict. Two apps that promote at the same moment can collide.
 
 *Done when* a rollback of prod takes less than five minutes from the request to a healthy pod, and the next merge does not undo it.
@@ -172,15 +178,58 @@ There is no way around staging or the second person. If either is unavailable, r
 ## 9. Onboard without hand work
 
 - [ ] Finish step 4 of [`terraform-plan.md`](terraform-plan.md): remote state, and apply from GitHub Actions after an approval.
-- [ ] Replace the trust policy per app, because an App can have only 10. First try a workflow in `gitops` that reads signed promotions and writes them itself. It needs one trust policy for all apps, but reacts more slowly.
 - [ ] Make a template repo with a Dockerfile, `delivery.yaml` and a README.
 - [ ] Test `release.yml` before `stable` moves. Today CI runs only `verify.yml`. The test needs its own branch, test app and trust, which staging and prod never accept.
 
 *Done when* a new app reaches dev after one pull request in `delivery`, with no step on anyone's machine.
 
+## 10. Close the gaps around a promotion
+
+A review of the [trust design](cross-repo-trust.md) found two gaps. A test against the prod cluster confirmed the first.
+
+- [ ] Disable repo-level runners in the organization's settings. An administrator of an app repo could otherwise register a machine that may get a job of `release.yml`, and sign as the platform. A person does this by hand.
+- [x] Refuse commands in lifecycle hooks and probes. The policy refused `command`, but these run one too.
+- [x] Refuse mounted secrets and other volumes, the token of a service account, and a change of the user, until an app needs one.
+- [x] Allow only the environment variables that the platform writes, until step 5 signs the settings.
+- [x] Add each of these to `cluster/test.sh`, next to the cases that must still work.
+- [ ] Refuse images that run as root. An image can still choose root itself. The platform has to write `runAsNonRoot`, which needs a numeric user in each image. Every environment needs a release with it before the cluster can require it.
+
+One way to run a command stays open until step 5. The tests after a deploy are a command from `gitops`, and the cluster cannot check that the platform wrote it. So write access to `gitops` is enough to run a command in an app's own image, for at most 30 minutes, without a secret or a token.
+
+*Done when* the cluster refuses each case, and `sample-app` still deploys and passes its tests.
+
+## 11. Replace the trust policies
+
+GitHub's trust policies for an App name one repo and one branch each, and an App can have only 10. [`cross-repo-trust.md`](cross-repo-trust.md) compares the alternatives. The choice is a cloud role that trusts `release.yml@stable` in any repo of the organization, and may only sign with the App's key in a key store (KMS).
+
+- [ ] Choose the cloud, the account and the region.
+- [ ] Write the role and the key in Terraform. Keep them apart from the GitHub setup, so that one plan cannot change both.
+- [ ] Prove the trust before the key exists: `release.yml@stable` gets the role. A job of `hostile-app` does not, and neither does another branch of `release.yml`.
+- [ ] Create a new private key for the App, import it, and delete the local copy. A person does this by hand.
+- [ ] Let `promote` get its token through the key store, and revoke the token when the job ends.
+- [ ] Finish the first release of `second-app`, which has no trust policy that is known to work.
+- [ ] Remove the trust policies after every app has released this way.
+
+*Done when* an app that nobody set up in the App or the cloud can promote, and each wrong caller is refused.
+
+## 12. Release with Argo Rollouts
+
+Today the tests of step 3 run after users already reach the new version. Rollouts can start the new version next to the old one, test it, and only then switch. Start with blue-green. A canary needs an ingress or a service mesh to split traffic exactly, so it waits.
+
+- [ ] Install Argo Rollouts in `cluster/up.sh` at a pinned version, and in the `cluster` workflow.
+- [ ] Write a `Rollout` instead of a `Deployment`, with a second Service for the new version. Allow the new kinds in each `AppProject`.
+- [ ] Check that the image policy still covers every pod that a `Rollout` starts.
+- [ ] Run `postDeploy` as an analysis before the switch, instead of a `PostSync` job. Only the platform may define an analysis, because it can start jobs.
+- [ ] Report the result when the rollout has finished, and not when Argo CD has applied it. `prove` depends on this.
+- [ ] After a failure, put the last good release back in `gitops`. Rollouts keeps the old version running, but Git would still name the new one.
+
+*Done when* a release that fails its tests never reaches users, `gitops` names the version that runs, and the next environment refuses the failed release.
+
 ## Not now
 
-A preview environment for each pull request, since branches can use dev. A portal, more than one cloud, canary releases of apps, and many apps in one repo. A command-line tool waits until the demo shows which commands people miss.
+Kargo for promotion: it fits Argo CD, but the checks on authors, approvals and signatures would have to be built again around it. Look again with many regions, or with services that are released together. Flux, because the organization leans towards Argo CD.
+
+A preview environment for each pull request, since branches can use dev. A portal, more than one cloud, canary releases with exact traffic shares, and many apps in one repo. A command-line tool waits until the demo shows which commands people miss.
 
 ## Decisions to make
 
@@ -189,7 +238,7 @@ A preview environment for each pull request, since branches can use dev. A porta
 | Where the clusters run | k3d on the maintainer's machine: k3s in Docker, since k3s itself allows one cluster per machine. Move when others need to see it | 2 |
 | Who may roll back | Any approver of the app, alone. It only returns to an approved release | 7 |
 | What marks a hotfix | An approver of the app asks for it, on a `release/*` branch | 8 |
-| Which cloud account | An AWS account of its own, with a spending alert | 6 |
+| Which cloud account | An account of its own, with a spending alert. Use the cloud where the apps' infrastructure will live. Without a preference, Google Cloud, because it can also refuse a job on a self-hosted runner | 11, 6 |
 
 ## Releasing these changes
 
