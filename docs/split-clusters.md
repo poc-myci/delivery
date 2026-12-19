@@ -1,8 +1,6 @@
 # Plan: move the cluster side out of `delivery`
 
-**Status (19 December 2026):** proposed. Nothing has been built, and the new repo does not exist. Part 1 can be approved on its own. Part 2 changes the design, and needs its own yes.
-
-Argo Rollouts, which had to come first, is merged and runs in all three local clusters (#16). What is left before part 1 is under [When](#when).
+**Status (19 December 2026):** part 1 is done, except that no app has been released since the move. The cluster side is in [`clusters`](https://github.com/poc-myci/clusters). Part 2 changes the design, and needs its own yes.
 
 ## Why
 
@@ -17,31 +15,31 @@ Argo Rollouts, which had to come first, is merged and runs in all three local cl
 | Repo | Owns |
 | --- | --- |
 | `delivery` | Workflows, actions, planner, approvals, signing, the app registry and the limits for `delivery.yaml` |
-| `clusters` (new, the name is open) | Argo CD, Argo Rollouts, image and pod policy, namespaces, scripts for local clusters, admission tests. After part 2, also the chart that every app runs with |
+| `clusters` | Argo CD, Argo Rollouts, image and pod policy, namespaces, scripts for local clusters, admission tests. After part 2, also the chart that every app runs with |
 | `gitops` | Which release runs in which environment |
 
 The registry stays in `delivery`, because the approval check needs it. The workflows and the TypeScript stay together, because `release.yml` runs them from one commit.
 
 ## When
 
-1. Merge #17, which puts the last good release back after a failure. Then let a release of `sample-app` fail on purpose, to prove it in a real cluster. Both belong to step 12 of the [roadmap](roadmap.md).
-2. Part 1.
+1. Done: #17 puts the last good release back after a failure. A release of `sample-app` that failed on purpose proved it in dev. This belongs to step 12 of the [roadmap](roadmap.md).
+2. Done: part 1.
 3. Let some releases go through. Then decide about part 2.
 4. Part 2, before rollback, hotfix and app settings (steps 7, 8 and 5). All three build on what `gitops` contains.
 
-KMS (step 11) is not affected, and can happen at any time. #12 changes one rule in `cluster/policy.yaml`, but it waits for KMS. So part 1 does not wait for it: that change moves to a pull request of its own in `clusters`.
+KMS (step 11) is not affected, and can happen at any time. #12 changes one rule in `cluster/policy.yaml`, but it waits for KMS. So part 1 does not wait for it: that change is a pull request of its own, poc-myci/clusters#2. It must not reach prod before #12 is on `stable`.
 
 ## Part 1: move the files
 
 Nothing changes in how a release works.
 
-- [ ] Create `clusters` through Terraform in `github-config`, with the same protection as the other platform repos. A person applies it.
-- [ ] Move `cluster/` and the workflow `cluster`, with their history. This includes the test template in `analysis.yaml`, which the files in `gitops` name.
-- [ ] Take the rule about branches out of #12, and open it in `clusters`.
-- [ ] Update the links in `README.md`, the roadmap and `AGENTS.md`.
-- [ ] Run the admission tests in the new repo, every night as today and also on each pull request.
-- [ ] Run the scripts from the new repo against dev, then staging, then prod. The policy, the template and the Argo CD projects should not change.
-- [ ] Delete `cluster/` from `delivery`.
+- [x] Create `clusters` through Terraform in `github-config`, with the same protection as the other platform repos. A person applies it.
+- [x] Move `cluster/` and the workflow `cluster`, with their history. This includes the test template in `analysis.yaml`, which the files in `gitops` name.
+- [x] Take the rule about branches out of #12, and open it in `clusters`.
+- [x] Update the links in `README.md`, the roadmap and `AGENTS.md`.
+- [x] Run the admission tests in the new repo, every night as today and also on each pull request.
+- [x] Run the scripts from the new repo against dev, then staging, then prod. The policy, the template and the Argo CD projects should not change.
+- [x] Delete `cluster/` from `delivery`.
 
 *Done when* `delivery` has no cluster files, the local clusters are set up from `clusters`, and `sample-app` releases to prod as before.
 
@@ -102,7 +100,6 @@ A Helm chart in `clusters` turns the record into a Rollout, its two Services, it
 
 | Question | Suggestion |
 | --- | --- |
-| The name of the repo | `clusters` |
 | Do part 2 at all | Yes, but after part 1 has run for some releases |
 | Who reviews `clusters` | Somebody other than the reviewers of `delivery`. With two people in the organization, the split only prepares for this |
 | How clusters get their own changes | Scripts at first. Later, Argo CD can apply most of them, but not the policy that limits Argo CD itself |
