@@ -4,6 +4,7 @@ inputs:
   environment: { description: The environment to promote to, required: true }
   image: { description: "The image's name, without a tag", required: true }
   digest: { description: "The image's digest", required: true }
+  deploy: { description: "What the GitOps repo has to know about the app, as JSON", required: true }
   token: { description: "A token that can read this run, its commits and its pull requests", required: true }
 outputs:
   promotion: { description: "The promotion, as JSON" }

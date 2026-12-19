@@ -27188,14 +27188,22 @@ var Smoke = external_exports.strictObject({
   port: external_exports.number().int().min(1).max(65535),
   path: external_exports.string().regex(/^\/[\w.\-/]*$/, 'must start with "/" and contain only letters, digits and . _ - /').max(200)
 });
+var PostDeploy = external_exports.strictObject({
+  run: external_exports.string().trim().min(1).max(1e4),
+  timeoutMinutes: external_exports.number().int().positive().optional()
+});
 var Manifest = external_exports.strictObject({
   checks: external_exports.array(Check).min(1),
-  smoke: Smoke
+  smoke: Smoke,
+  postDeploy: PostDeploy.optional()
 });
 function parseManifest(yaml, policy) {
-  const schema = Manifest.superRefine(({ checks }, ctx) => {
+  const schema = Manifest.superRefine(({ checks, postDeploy }, ctx) => {
     if (checks.length > policy.maxChecks) {
       ctx.addIssue({ code: "custom", path: ["checks"], message: `at most ${policy.maxChecks} checks are allowed` });
+    }
+    if ((postDeploy?.timeoutMinutes ?? 0) > policy.maxTimeoutMinutes) {
+      ctx.addIssue({ code: "custom", path: ["postDeploy", "timeoutMinutes"], message: `at most ${policy.maxTimeoutMinutes} minutes are allowed` });
     }
     const seen = /* @__PURE__ */ new Set();
     checks.forEach(({ name, timeoutMinutes = 0 }, i) => {
@@ -27210,14 +27218,15 @@ function parseManifest(yaml, policy) {
 }
 
 // src/plan.ts
-function plan({ app, image, path, environments }, { checks, smoke }, policy) {
+function plan({ app, image, path, environments }, { checks, smoke, postDeploy }, policy) {
   return {
     app,
     image,
     path,
     environments,
     checks: checks.map((check2) => ({ timeoutMinutes: policy.defaultTimeoutMinutes, ...check2 })),
-    smoke
+    smoke,
+    deploy: { ...smoke, ...postDeploy && { postDeploy: { timeoutMinutes: policy.defaultTimeoutMinutes, ...postDeploy } } }
   };
 }
 
@@ -27243,19 +27252,20 @@ function readManifest(workspace, path) {
   if (stat.size > MAX_MANIFEST_BYTES) throw new InputError("delivery.yaml is too large.");
   return readFileSync2(file2, "utf8");
 }
-var summary = ({ app, checks, environments }) => `### Plan for ${app}
+var summary = ({ app, checks, environments, deploy }) => `### Plan for ${app}
 
 | | |
 | --- | --- |
 | Checks | ${checks.map(({ name }) => name).join(", ")} |
 | Then | build, scan, smoke test |
 | Environments | ${environments.join(" \u2192 ") || "none"} |
+| After each deploy | ${deploy.postDeploy ? "post-deployment tests" : "nothing"} |
 `;
 await runAction("Plan", () => {
   const policy = parsePolicy(platformFile("policy/policy.yaml"));
   const app = findApp(registry2(), Number(env("GITHUB_REPOSITORY_ID")));
   const result = plan(app, parseManifest(readManifest(env("GITHUB_WORKSPACE"), app.path), policy), policy);
-  const { checks, smoke, environments, image, path } = result;
-  setOutputs({ checks: JSON.stringify(checks), smoke: JSON.stringify(smoke), environments: JSON.stringify(environments), image, path });
+  const { checks, smoke, deploy, environments, image, path } = result;
+  setOutputs({ checks: JSON.stringify(checks), smoke: JSON.stringify(smoke), deploy: JSON.stringify(deploy), environments: JSON.stringify(environments), image, path });
   addSummary(summary(result));
 });

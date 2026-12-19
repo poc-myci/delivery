@@ -7236,7 +7236,7 @@ var require_public_api = __commonJS({
       const lineCounter$1 = options.lineCounter || prettyErrors && new lineCounter.LineCounter() || null;
       return { lineCounter: lineCounter$1, prettyErrors };
     }
-    function parseAllDocuments(source, options = {}) {
+    function parseAllDocuments2(source, options = {}) {
       const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options);
       const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
       const composer$1 = new composer.Composer(options);
@@ -7269,7 +7269,7 @@ var require_public_api = __commonJS({
       }
       return doc;
     }
-    function parse5(src, reviver, options) {
+    function parse4(src, reviver, options) {
       let _reviver = void 0;
       if (typeof reviver === "function") {
         _reviver = reviver;
@@ -7310,8 +7310,8 @@ var require_public_api = __commonJS({
         return value.toString(options);
       return new Document.Document(value, _replacer, options).toString(options);
     }
-    exports.parse = parse5;
-    exports.parseAllDocuments = parseAllDocuments;
+    exports.parse = parse4;
+    exports.parseAllDocuments = parseAllDocuments2;
     exports.parseDocument = parseDocument;
     exports.stringify = stringify2;
   }
@@ -9231,18 +9231,18 @@ var validateAsync = async (schema, value, _ctx) => {
   return result.issues.length === 0;
 };
 var _encode = (_Err) => {
-  const parse5 = _parse(_Err);
+  const parse4 = _parse(_Err);
   const fn = (schema, value, _ctx, _params) => {
     const ctx = _ctx ? { ..._ctx, direction: "backward" } : { direction: "backward" };
-    return parse5(schema, value, ctx, finalizeParams(fn, _params));
+    return parse4(schema, value, ctx, finalizeParams(fn, _params));
   };
   return fn;
 };
 var encode = /* @__PURE__ */ _encode($ZodRealError);
 var _decode = (_Err) => {
-  const parse5 = _parse(_Err);
+  const parse4 = _parse(_Err);
   const fn = (schema, value, _ctx, _params) => {
-    return parse5(schema, value, _ctx, finalizeParams(fn, _params));
+    return parse4(schema, value, _ctx, finalizeParams(fn, _params));
   };
   return fn;
 };
@@ -10737,7 +10737,7 @@ function capSize(inst, size) {
   if (!caps.length)
     return;
   const cap = Math.min(...caps.map((c) => c[0]));
-  const parse5 = inst._zod.parse;
+  const parse4 = inst._zod.parse;
   inst._zod.parse = (payload, ctx) => {
     const n = size(payload.value);
     if (n > cap && !ctx?.skipChecks && ctx?.direction !== "backward") {
@@ -10751,7 +10751,7 @@ function capSize(inst, size) {
         }
       }
     }
-    return parse5(payload, ctx);
+    return parse4(payload, ctx);
   };
 }
 var arraySize = (input3) => Array.isArray(input3) ? input3.length : -1;
@@ -27179,24 +27179,57 @@ var GITOPS_REPO = "poc-myci/gitops";
 var COMMIT = "delivery/commit";
 var pathOf = (app, environment) => `environments/${environment}/${app}.yaml`;
 var read = (api, app, environment) => api.find(`/repos/${GITOPS_REPO}/contents/${pathOf(app, environment)}`);
-function manifest({ app, environment, image, digest, commit, run }) {
+function manifest({ app, environment, image, digest, deploy, commit, run }) {
+  const namespace = `${app}-${environment}`;
   const labels = { app };
-  return `# Written by the delivery platform. To roll back, revert a commit.
-${(0, import_yaml2.stringify)({
-    apiVersion: "apps/v1",
-    kind: "Deployment",
-    metadata: { name: app, namespace: `${app}-${environment}`, labels, annotations: { [COMMIT]: commit, "delivery/run": run } },
-    spec: {
-      selector: { matchLabels: labels },
-      template: {
-        metadata: { labels },
-        spec: {
-          automountServiceAccountToken: false,
-          containers: [{ name: "app", image: `${image}@${digest}`, securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } } }]
+  const container = { name: "app", image: `${image}@${digest}`, securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } } };
+  const documents = [
+    {
+      apiVersion: "apps/v1",
+      kind: "Deployment",
+      metadata: { name: app, namespace, labels, annotations: { [COMMIT]: commit, "delivery/run": run } },
+      spec: {
+        selector: { matchLabels: labels },
+        template: {
+          metadata: { labels },
+          spec: {
+            automountServiceAccountToken: false,
+            // Without it, Argo CD would call an app healthy that runs but does not answer.
+            containers: [{ ...container, readinessProbe: { httpGet: { port: deploy.port, path: deploy.path } } }]
+          }
         }
       }
-    }
-  })}`;
+    },
+    { apiVersion: "v1", kind: "Service", metadata: { name: app, namespace, labels }, spec: { selector: labels, ports: [{ port: deploy.port }] } }
+  ];
+  if (deploy.postDeploy) {
+    const { run: script, timeoutMinutes } = deploy.postDeploy;
+    documents.push({
+      apiVersion: "batch/v1",
+      kind: "Job",
+      metadata: {
+        name: `${app}-post-deploy`,
+        namespace,
+        // Argo CD runs it once the app is healthy, and the deploy fails when it fails.
+        annotations: { "argocd.argoproj.io/hook": "PostSync", "argocd.argoproj.io/hook-delete-policy": "BeforeHookCreation" }
+      },
+      spec: {
+        backoffLimit: 0,
+        template: {
+          // Its own labels, so that the Service sends it no traffic.
+          metadata: { labels: { "delivery/post-deploy": app } },
+          spec: {
+            automountServiceAccountToken: false,
+            restartPolicy: "Never",
+            activeDeadlineSeconds: timeoutMinutes * 60,
+            containers: [{ ...container, command: ["sh", "-c", script], env: [{ name: "APP_URL", value: `http://${app}:${deploy.port}` }] }]
+          }
+        }
+      }
+    });
+  }
+  return `# Written by the delivery platform. To roll back, revert a commit.
+${documents.map((document) => (0, import_yaml2.stringify)(document, { aliasDuplicateObjects: false })).join("---\n")}`;
 }
 async function record2(api, promotion) {
   const { app, environment, digest, approvers, run } = promotion;

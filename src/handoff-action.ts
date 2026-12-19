@@ -2,6 +2,7 @@
 import { env, input, registry, runAction, setOutputs } from './action.ts';
 import { github } from './github.ts';
 import { currentCommit } from './gitops.ts';
+import type { Deploy } from './plan.ts';
 import { promote } from './promotion.ts';
 import { findApp } from './registry.ts';
 
@@ -14,6 +15,7 @@ await runAction('Promotion', async () => {
     environment,
     image: input('image'),
     digest: input('digest'),
+    deploy: JSON.parse(input('deploy')) as Deploy,
     commit: env('GITHUB_SHA'),
     runId: env('GITHUB_RUN_ID'),
     runUrl: `${env('GITHUB_SERVER_URL')}/${env('GITHUB_REPOSITORY')}/actions/runs/${env('GITHUB_RUN_ID')}`,

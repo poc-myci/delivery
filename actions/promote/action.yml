@@ -5,6 +5,7 @@ inputs:
   environments: { description: "The app's environments, as a JSON list", required: true }
   image: { description: "The image's name, without a tag", required: true }
   digest: { description: "The image's digest", required: true }
+  deploy: { description: "What the GitOps repo has to know about the app, as JSON", required: true }
 runs:
   using: composite
   steps:
@@ -16,6 +17,7 @@ runs:
         environment: ${{ inputs.environment }}
         image: ${{ inputs.image }}
         digest: ${{ inputs.digest }}
+        deploy: ${{ inputs.deploy }}
         token: ${{ github.token }}
     - shell: bash
       env: { TOKEN: "${{ github.token }}" }

@@ -4,6 +4,7 @@ name: verify
 on:
   workflow_call:
     outputs:
+      deploy: { description: "What the GitOps repo has to know about the app, as JSON", value: "${{ jobs.plan.outputs.deploy }}" }
       digest: { description: "The scanned image's digest", value: "${{ jobs.scan.outputs.digest }}" }
       environments: { description: "The app's environments, as a JSON list", value: "${{ jobs.plan.outputs.environments }}" }
       image: { description: "The image's name, without a tag", value: "${{ jobs.plan.outputs.image }}" }
@@ -17,6 +18,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       checks: ${{ steps.plan.outputs.checks }}
+      deploy: ${{ steps.plan.outputs.deploy }}
       environments: ${{ steps.plan.outputs.environments }}
       image: ${{ steps.plan.outputs.image }}
       path: ${{ steps.plan.outputs.path }}
