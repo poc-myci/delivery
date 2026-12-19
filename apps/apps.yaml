@@ -14,6 +14,7 @@ apps:
     image: ghcr.io/poc-myci/sample-app
     environments: [dev, staging, prod]
     approvers: [lukewpc, motysteb]
+    baseline: ef53b488b966ead425afe6edfb5238e1faf91514
 
   - app: hostile-app
     repo: poc-myci/hostile-app
@@ -21,6 +22,7 @@ apps:
     image: ghcr.io/poc-myci/hostile-app
     environments: [dev, staging, prod]
     approvers: [lukewpc, motysteb]
+    baseline: c6724e4640a18125e48fc0b16d7f8f653fce6ea5
 
   - app: second-app
     repo: poc-myci/second-app
@@ -28,6 +30,7 @@ apps:
     image: ghcr.io/poc-myci/second-app
     environments: [dev, staging]
     approvers: [lukewpc, motysteb]
+    baseline: 8944185b43115b8956b1b05b6f70ad8b0e113f5b
 
   # A small app in this repo, so that CI can run the real workflow. It is never released.
   - app: self-test
