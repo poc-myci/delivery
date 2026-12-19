@@ -75,7 +75,7 @@ The design should not depend on this credential alone. In this platform, someone
 
 They could not run an image that the platform never signed and promoted to that environment, because the cluster checks this itself. They also could not reach other namespaces, get a privileged container or use the host's files. The definitions of the Argo CD projects are not in `gitops`, so they could not widen these limits there.
 
-The second point deserves attention. A signature covers an image, and not the settings around it. We tested a cluster policy that refuses a changed `command`, and found other ways in: startup hooks, health probes that run a command, and environment variables such as `NODE_OPTIONS`. The policy has to close the first two. For the settings, the signed promotion should cover them too.
+The second point deserves attention. A signature covers an image, and not the settings around it. We tested a cluster policy that refuses a changed `command`, and found other ways in: startup hooks, health probes that run a command, and environment variables such as `NODE_OPTIONS`. The policy now refuses all three. One way is left: the tests after a deploy are a command by design, and the cluster cannot tell who wrote it. The signed promotion should cover that command and the settings too.
 
 ## 2. Background: how a workflow proves what it is
 
@@ -326,7 +326,7 @@ These apply to each option that uses OIDC or a GitHub App.
 
 Each step can be undone until the last one.
 
-1. **Close the gaps around it.** Disable repo-level runners, and extend the cluster policy to hooks, probes, users and service accounts.
+1. **Close the gaps around it.** Disable repo-level runners. The cluster policy already covers hooks, probes, variables, volumes and service accounts. It still has to refuse images that run as root.
 2. **Prove the trust.** Create the role without permissions. Show that `release.yml@stable` can assume it, and that a job written by an application team cannot.
 3. **Import the key.** Create a new private key for the App and import it into KMS. Delete the local copy.
 4. **Switch.** Let the release get its token through KMS. Keep today's policies in place, so that going back is one change.

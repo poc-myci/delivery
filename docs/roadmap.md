@@ -15,7 +15,7 @@ The numbers are names, and do not change. Work goes from top to bottom.
 | 1. Make approval sound | Nobody can approve their own change, and somebody else can approve it | - | A second person | Live, 2 items open |
 | 2. Deploy with Argo CD | A promotion starts a pod | - | - | Live |
 | 3. Prove each environment | Staging needs a good dev, and prod needs a good staging | R4 | 2 | Live |
-| 10. Close the gaps around a promotion | Write access to `gitops` is not enough to run commands | - | An organization setting | **Next** |
+| 10. Close the gaps around a promotion | Write access to `gitops` gives little control over what runs | - | An organization setting | **Next**, partly live |
 | 11. Replace the trust policies | One rule lets `release.yml` promote, for any app and branch | - | 10, a cloud account | Designed |
 | 4. Open dev and staging to branches | Any branch deploys there. Prod takes only `main` and `release/*` | R1 | 3, 11 | In review, `delivery` #12 |
 | 12. Release with Argo Rollouts | Tests pass before users reach a new version | R4 | 10 | Not started |
@@ -109,7 +109,7 @@ runtime:
 - [ ] Add `runtime` to the strict schema, with limits in `policy.yaml`.
 - [x] Write a Service and a readiness probe from the port and path of `smoke`.
 - [x] Keep one file per app, with several YAML documents, so that a promotion stays one commit.
-- [ ] Sign a hash of the settings with the promotion, so that the approval covers them. Find a way for the cluster to check it: Argo CD cannot, and an environment variable such as `NODE_OPTIONS` can run code in a good image.
+- [ ] Sign a hash of the settings and of the `postDeploy` command with the promotion, so that the approval covers them. Find a way for the cluster to check it: Argo CD cannot, and an environment variable such as `NODE_OPTIONS` can run code in a good image.
 - [ ] Leave secrets out until an app needs one. They never come from Terraform outputs. Name them in `delivery.yaml`, and keep the values in a secret store.
 
 *Done when* `sample-app` answers through its Service with a setting that differs between dev and prod.
@@ -188,10 +188,13 @@ There is no way around staging or the second person. If either is unavailable, r
 A review of the [trust design](cross-repo-trust.md) found two gaps. A test against the prod cluster confirmed the first.
 
 - [ ] Disable repo-level runners in the organization's settings. An administrator of an app repo could otherwise register a machine that may get a job of `release.yml`, and sign as the platform. A person does this by hand.
-- [ ] Refuse commands in lifecycle hooks and probes. The policy refuses `command`, but these run one too.
-- [ ] Refuse containers that run as root, mounted secrets, and the token of a service account, until an app needs one.
-- [ ] Allow only the environment variables that the platform writes, until step 5 signs the settings.
-- [ ] Add each of these to `cluster/test.sh`, next to the cases that must still work.
+- [x] Refuse commands in lifecycle hooks and probes. The policy refused `command`, but these run one too.
+- [x] Refuse mounted secrets and other volumes, the token of a service account, and a change of the user, until an app needs one.
+- [x] Allow only the environment variables that the platform writes, until step 5 signs the settings.
+- [x] Add each of these to `cluster/test.sh`, next to the cases that must still work.
+- [ ] Refuse images that run as root. An image can still choose root itself. The platform has to write `runAsNonRoot`, which needs a numeric user in each image. Every environment needs a release with it before the cluster can require it.
+
+One way to run a command stays open until step 5. The tests after a deploy are a command from `gitops`, and the cluster cannot check that the platform wrote it. So write access to `gitops` is enough to run a command in an app's own image, for at most 30 minutes, without a secret or a token.
 
 *Done when* the cluster refuses each case, and `sample-app` still deploys and passes its tests.
 
@@ -225,7 +228,6 @@ Today the tests of step 3 run after users already reach the new version. Rollout
 ## Not now
 
 Kargo for promotion: it fits Argo CD, but the checks on authors, approvals and signatures would have to be built again around it. Look again with many regions, or with services that are released together. Flux, because the organization leans towards Argo CD.
-
 
 A preview environment for each pull request, since branches can use dev. A portal, more than one cloud, canary releases with exact traffic shares, and many apps in one repo. A command-line tool waits until the demo shows which commands people miss.
 
