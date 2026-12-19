@@ -6,7 +6,8 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 
 | Repo | Purpose |
 | --- | --- |
-| `delivery` | The platform: app registry, policy, planner, actions, workflows and cluster policy |
+| `delivery` | The platform: app registry, policy, planner, actions and workflows |
+| [`clusters`](https://github.com/poc-myci/clusters) | What a cluster admits, and how it runs apps. It checks the signatures that this repo makes |
 | [`gitops`](https://github.com/poc-myci/gitops) | What should run in each environment. The cluster reads it |
 | [`github-config`](https://github.com/poc-myci/github-config) | The rules, environments and platform repos on GitHub, in Terraform |
 | [`sample-app`](https://github.com/poc-myci/sample-app) | An ordinary app |
@@ -24,22 +25,9 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 | `.github/workflows/release.yml` | Verifies an app, publishes and signs its image, then promotes it to dev, staging and prod. Each opens only when the image works in the one before. After a failure, it puts the last good release back in `gitops` |
 | `.github/workflows/ci.yml` | Tests the platform, and runs `verify.yml` with the small app in `test/app` |
 
-`cluster/setup.sh ENVIRONMENT APP...` makes a cluster admit only what the platform released and promoted to that environment. It also refuses settings that would change what a good image does, such as a command, an environment variable or a volume. `cluster/argocd.sh` then installs Argo CD, which runs what `gitops` says, and Argo Rollouts, which lets users reach a new version only after its tests. `cluster/test.sh` tries good and bad images and settings in a prod cluster. The workflow `cluster` runs all three in a temporary cluster.
+What a cluster admits, and how to run an environment on your machine, is in [`clusters`](https://github.com/poc-myci/clusters). The cluster of an environment has to run while an app is released to it, because a release waits for its report.
 
-## Run an environment on your machine
-
-You need Docker, [k3d](https://k3d.io), kubectl and Helm. Each environment gets a cluster and a kubeconfig of its own, so your other clusters stay as they are.
-
-```sh
-export REPORTER_KEY=~/reporter.pem # the private key of the GitHub App poc-myci-reporter
-cluster/up.sh dev sample-app hostile-app second-app # safe to repeat
-export KUBECONFIG=~/.local/state/poc-myci/dev.kubeconfig
-kubectl get applications -n argocd
-kubectl port-forward -n sample-app-dev service/sample-app 8080
-cluster/down.sh dev # deletes the cluster and its data
-```
-
-Argo CD looks for changes in `gitops` about every 30 seconds. It reports each result as a commit status there, and a release waits for that. So the cluster of an environment has to run while an app is released to it.
+## Release the platform
 
 App repos call the workflows on the branch `stable`. Changes land on `main` first, through a pull request. `stable` accepts only commits that passed CI:
 
