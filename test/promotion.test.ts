@@ -35,19 +35,33 @@ const history = (overrides: Record<string, unknown> = {}) =>
   fake({
     [`/repos/org/a/compare/${sha('1')}...${sha('2')}`]: { status: 'ahead', total_commits: 2, commits: [commit('x', 'ben'), commit(sha('2'), 'cat')] },
     '/repos/org/a/commits/x/pulls?per_page=100': [],
-    [`/repos/org/a/commits/${sha('2')}/pulls?per_page=100`]: [{ user: { login: 'dan' }, merged_at: 'now' }, { user: { login: 'ana' }, merged_at: null }],
+    [`/repos/org/a/commits/${sha('2')}/pulls?per_page=100`]: [
+      { number: 5, user: { login: 'dan' }, merged_at: 'now' },
+      { number: 6, user: { login: 'ana' }, merged_at: null },
+    ],
+    '/repos/org/a/pulls/5/commits?per_page=100&page=1': [commit('y', 'dan'), commit('z', 'eve')],
     '/repos/org/a/actions/runs/7/approvals': approvedBy('ana'),
     ...overrides,
   }).api;
 
 describe('a promotion', () => {
   it('names the authors of every change since the current release, and who approved', async () => {
-    expect(await promote(history(), request)).toMatchObject({ authors: ['ben', 'cat', 'dan'], approvers: ['ana'], commit: sha('2') });
+    expect(await promote(history(), request)).toMatchObject({ authors: ['ben', 'cat', 'dan', 'eve'], approvers: ['ana'], commit: sha('2') });
   });
 
   it('is refused when the approver wrote an earlier change that is not released yet', async () => {
     const api = history({ '/repos/org/a/actions/runs/7/approvals': approvedBy('ben') });
     await expect(promote(api, request)).rejects.toThrow('needs approval');
+  });
+
+  it('is refused when the approver pushed to a pull request that was squashed', async () => {
+    const api = history({ '/repos/org/a/pulls/5/commits?per_page=100&page=1': [commit('y', 'dan'), commit('z', 'ana')] });
+    await expect(promote(api, request)).rejects.toThrow('needs approval');
+  });
+
+  it('is refused when a pull request has more commits than GitHub lists', async () => {
+    const page = (n: number, length: number) => ({ [`/repos/org/a/pulls/5/commits?per_page=100&page=${n}`]: Array.from({ length }, () => commit('y', 'dan')) });
+    await expect(promote(history({ ...page(1, 100), ...page(2, 100), ...page(3, 50) }), request)).rejects.toThrow('too many');
   });
 
   it.each(['behind', 'diverged'])('is refused when the run is %s', async (status) => {
@@ -71,7 +85,7 @@ describe('a promotion', () => {
 
     it('starts at the baseline, if the app has one', async () => {
       const app = { ...request.app, baseline: sha('1') };
-      expect((await promote(history(), { ...first, app })).authors).toEqual(['ben', 'cat', 'dan']);
+      expect((await promote(history(), { ...first, app })).authors).toEqual(['ben', 'cat', 'dan', 'eve']);
     });
 
     it('is refused when the history is too long', async () => {

@@ -27215,12 +27215,23 @@ async function currentCommit(api, app, environment) {
 
 // src/approval.ts
 var isMergeByGitHub = ({ parents, committer, commit }) => parents.length > 1 && committer?.login === "web-flow" && commit.verification?.verified === true;
-function authorsOf(commits, pullRequests) {
-  const authors = commits.filter((commit) => !isMergeByGitHub(commit)).map(({ sha, author }) => {
-    if (!author) throw new InputError(`The author of commit ${sha} has no GitHub account, so nobody can be ruled out as its author.`);
-    return author.login;
+function loginOf(user, role, sha) {
+  if (!user) {
+    throw new InputError(`The ${role} of commit ${sha} has no GitHub account, so nobody can be ruled out as its author. Its email address must belong to an account: see github.com/settings/emails.`);
+  }
+  return user.login;
+}
+var peopleOf = (commits) => [
+  ...new Set(
+    commits.filter((commit) => !isMergeByGitHub(commit)).flatMap(({ sha, author, committer }) => [loginOf(author, "author", sha), loginOf(committer, "committer", sha)]).filter((login) => login !== "web-flow")
+    // GitHub itself, for a commit made on its website
+  )
+];
+function authorsOf(changes2) {
+  const authors = changes2.flatMap(({ commit, pulls }) => {
+    const own2 = pulls.length === 0 ? peopleOf([commit]) : isMergeByGitHub(commit) ? [] : [loginOf(commit.author, "author", commit.sha)];
+    return [...own2, ...pulls.flatMap(({ user, commits }) => [...user ? [user.login] : [], ...peopleOf(commits)])];
   });
-  for (const { user } of pullRequests) if (user) authors.push(user.login);
   return [...new Set(authors)];
 }
 function approversOf(environment, team, authors, history2) {
@@ -27260,15 +27271,37 @@ async function changes(api, request) {
   if (comparison.commits.length !== comparison.total_commits) throw tooMany();
   return comparison.commits;
 }
+async function pushedTo(api, repo, number4) {
+  const commits = [];
+  for (let page = 1; ; page++) {
+    const batch = await api.get(`/repos/${repo}/pulls/${number4}/commits?per_page=${PAGE}&page=${page}`);
+    commits.push(...batch);
+    if (commits.length >= MAX_COMMITS) throw new InputError(`Pull request #${number4} has ${MAX_COMMITS} commits or more, which is too many to check who wrote them.`);
+    if (batch.length < PAGE) return commits;
+  }
+}
 async function promote(api, request) {
   const { app, environment, image, digest, commit, runId, runUrl } = request;
   if (!app.environments.includes(environment)) throw new InputError(`${app.app} has no environment ${environment}.`);
   if (image !== app.image) throw new InputError(`${image} is not the image of ${app.app}.`);
   if (!/^sha256:[0-9a-f]{64}$/.test(digest)) throw new InputError("The digest is not valid.");
   const commits = await changes(api, request);
-  const pulls = [];
-  for (const { sha } of commits) pulls.push(...await api.get(`/repos/${app.repo}/commits/${sha}/pulls?per_page=100`));
-  const authors = authorsOf(commits, pulls.filter(({ merged_at }) => merged_at !== null));
+  const merged = /* @__PURE__ */ new Map();
+  const changed = [];
+  for (const commit2 of commits) {
+    const pulls = [];
+    const found = await api.get(
+      `/repos/${app.repo}/commits/${commit2.sha}/pulls?per_page=100`
+    );
+    for (const { number: number4, user, merged_at } of found) {
+      if (merged_at === null) continue;
+      const pull = merged.get(number4) ?? { user, commits: await pushedTo(api, app.repo, number4) };
+      merged.set(number4, pull);
+      pulls.push(pull);
+    }
+    changed.push({ commit: commit2, pulls });
+  }
+  const authors = authorsOf(changed);
   const approvers = PROTECTED.includes(environment) ? approversOf(environment, app.approvers, authors, await api.get(`/repos/${app.repo}/actions/runs/${runId}/approvals`)) : [];
   return { app: app.app, environment, image, digest, commit, authors, approvers, run: runUrl };
 }

@@ -19,7 +19,7 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 | `apps/apps.yaml` | Which apps exist, with their repo, image, environments and approvers |
 | `policy/policy.yaml` | Limits for every app |
 | `src/` | The planner, the approval rules and the writing to the GitOps repo, in TypeScript |
-| `actions/` | `plan`, `handoff` and `record` are built from `src/`. `scan`, `smoke`, `guard` and `promote` are shell |
+| `actions/` | `plan`, `authorship`, `handoff` and `record` are built from `src/`. `scan`, `smoke`, `guard` and `promote` are shell |
 | `.github/workflows/verify.yml` | Checks, builds, scans and smoke-tests an app. Holds no credential that can push, sign or deploy |
 | `.github/workflows/release.yml` | Verifies an app, publishes and signs its image, then promotes it to dev, staging and prod |
 | `.github/workflows/ci.yml` | Tests the platform, and runs `verify.yml` with the small app in `test/app` |

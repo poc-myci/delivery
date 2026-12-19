@@ -1,0 +1,7 @@
+name: authorship
+description: Fails when a commit of a pull request has an author without a GitHub account
+inputs:
+  token: { description: "A token that can read the repo", required: true }
+runs:
+  using: node24
+  main: dist/index.mjs

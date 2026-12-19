@@ -27,22 +27,38 @@ describe('the authors of a change', () => {
   });
   const merge = { parents: [{}, {}], committer: { login: 'web-flow' }, commit: { verification: { verified: true } } };
 
+  const alone = (...commits: ReturnType<typeof commit>[]) => commits.map((one) => ({ commit: one, pulls: [] }));
+  const pull = (login: string, ...commits: ReturnType<typeof commit>[]) => ({ user: { login }, commits });
+
   it('are whoever wrote its commits or opened its pull request', () => {
-    expect(authorsOf([commit('ana'), commit('ben'), commit('ana')], [{ user: { login: 'cat' } }])).toEqual(['ana', 'ben', 'cat']);
+    expect(authorsOf([...alone(commit('ana'), commit('ana')), { commit: commit('ben'), pulls: [pull('cat')] }])).toEqual(['ana', 'ben', 'cat']);
   });
 
-  it('do not include who pressed the merge button', () => {
-    expect(authorsOf([commit('ben'), commit('ana', merge)], [])).toEqual(['ben']);
+  it('include everyone who pushed to a pull request that was squashed', () => {
+    const squash = commit('ben', { committer: { login: 'web-flow' } });
+    expect(authorsOf([{ commit: squash, pulls: [pull('ben', commit('ben'), commit('ana'))] }])).toEqual(['ben', 'ana']);
+  });
+
+  it('include who committed under the name of another', () => {
+    const borrowed = commit('ben', { committer: { login: 'ana' } });
+    expect(authorsOf(alone(borrowed))).toEqual(['ben', 'ana']);
+    expect(authorsOf([{ commit: commit('ben'), pulls: [pull('ben', borrowed)] }])).toEqual(['ben', 'ana']);
+  });
+
+  it('do not include who merged a pull request', () => {
+    expect(authorsOf([{ commit: commit('ana', merge), pulls: [pull('ben', commit('ben'))] }])).toEqual(['ben']);
+    expect(authorsOf([{ commit: commit('ben', { committer: { login: 'ana' } }), pulls: [pull('ben', commit('ben'))] }])).toEqual(['ben']); // a rebase
   });
 
   it.each([
     ['made by hand', { ...merge, committer: { login: 'ana' } }],
     ['that only claims to be from GitHub', { ...merge, commit: { verification: { verified: false } } }],
   ])('include who wrote a merge %s', (_, fields) => {
-    expect(authorsOf([commit('ana', fields)], [])).toEqual(['ana']);
+    expect(authorsOf(alone(commit('ana', fields)))).toEqual(['ana']);
   });
 
-  it('must all be known', () => {
-    expect(() => authorsOf([commit(null)], [])).toThrow('abc');
+  it('must all be known, also in a pull request that was squashed', () => {
+    expect(() => authorsOf(alone(commit(null)))).toThrow('abc');
+    expect(() => authorsOf([{ commit: commit('ben'), pulls: [pull('ben', commit(null))] }])).toThrow('abc');
   });
 });
