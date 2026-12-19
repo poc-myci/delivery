@@ -24,7 +24,7 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 | `.github/workflows/release.yml` | Verifies an app, publishes and signs its image, then promotes it to dev, staging and prod. Each opens only when the image works in the one before |
 | `.github/workflows/ci.yml` | Tests the platform, and runs `verify.yml` with the small app in `test/app` |
 
-`cluster/setup.sh ENVIRONMENT APP...` makes a cluster admit only what the platform released and promoted to that environment. `cluster/argocd.sh` then installs Argo CD, which runs what `gitops` says. `cluster/test.sh` tries good and bad images in a prod cluster. The workflow `cluster` runs all three in a temporary cluster.
+`cluster/setup.sh ENVIRONMENT APP...` makes a cluster admit only what the platform released and promoted to that environment. It also refuses settings that would change what a good image does, such as a command, an environment variable or a volume. `cluster/argocd.sh` then installs Argo CD, which runs what `gitops` says. `cluster/test.sh` tries good and bad images and settings in a prod cluster. The workflow `cluster` runs all three in a temporary cluster.
 
 ## Run an environment on your machine
 
