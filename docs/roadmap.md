@@ -18,7 +18,7 @@ The numbers are names, and do not change. Work goes from top to bottom.
 | 10. Close the gaps around a promotion | Write access to `gitops` gives little control over what runs | - | An organization setting | **Next**, partly live |
 | 11. Replace the trust policies | One rule lets `release.yml` promote, for any app and branch | - | 10, a cloud account | Designed |
 | 4. Open dev and staging to branches | Any branch deploys there. Prod takes only `main` and `release/*` | R1 | 3, 11 | In review, `delivery` #12 |
-| 12. Release with Argo Rollouts | Tests pass before users reach a new version | R4 | 10 | Not started |
+| 12. Release with Argo Rollouts | Tests pass before users reach a new version | R4 | 10 | In review |
 | 7. Roll back | One request, without write access to `gitops` | R4.5 | 12 | Not started |
 | 8. Hotfix | A fix reaches prod through staging, without the rest of `main` | R4.4 | 1, 3, 4 | Not started |
 | 5. Run a useful app | Config and resources, covered by the approval | - | 2 | Partly built |
@@ -187,7 +187,7 @@ There is no way around staging or the second person. If either is unavailable, r
 
 A review of the [trust design](cross-repo-trust.md) found two gaps. A test against the prod cluster confirmed the first.
 
-- [ ] Disable repo-level runners in the organization's settings. An administrator of an app repo could otherwise register a machine that may get a job of `release.yml`, and sign as the platform. A person does this by hand.
+- [x] Disable repo-level runners in the organization's settings. An administrator of an app repo could otherwise register a machine that may get a job of `release.yml`, and sign as the platform. A person does this by hand.
 - [x] Refuse commands in lifecycle hooks and probes. The policy refused `command`, but these run one too.
 - [x] Refuse mounted secrets and other volumes, the token of a service account, and a change of the user, until an app needs one.
 - [x] Allow only the environment variables that the platform writes, until step 5 signs the settings.
@@ -216,11 +216,12 @@ GitHub's trust policies for an App name one repo and one branch each, and an App
 
 Today the tests of step 3 run after users already reach the new version. Rollouts can start the new version next to the old one, test it, and only then switch. Start with blue-green. A canary needs an ingress or a service mesh to split traffic exactly, so it waits.
 
-- [ ] Install Argo Rollouts in `cluster/up.sh` at a pinned version, and in the `cluster` workflow.
-- [ ] Write a `Rollout` instead of a `Deployment`, with a second Service for the new version. Allow the new kinds in each `AppProject`.
-- [ ] Check that the image policy still covers every pod that a `Rollout` starts.
-- [ ] Run `postDeploy` as an analysis before the switch, instead of a `PostSync` job. Only the platform may define an analysis, because it can start jobs.
-- [ ] Report the result when the rollout has finished, and not when Argo CD has applied it. `prove` depends on this.
+- [x] Install Argo Rollouts at a pinned version, for local clusters and in the `cluster` workflow.
+- [x] Write a `Rollout` instead of a `Deployment`, with a second Service for the new version. Allow the new kinds in each `AppProject`.
+- [x] Check that the image policy still covers every pod that a `Rollout` starts.
+- [x] Run `postDeploy` as an analysis before the switch. Only the platform may define an analysis, because it can start jobs. Rollouts does not test the first version of an app, so that one keeps its `PostSync` job.
+- [x] Report the result when the rollout has finished, and not when Argo CD has applied it. `prove` depends on this.
+- [ ] Set up each local cluster again, then move `stable`, then release each app.
 - [ ] After a failure, put the last good release back in `gitops`. Rollouts keeps the old version running, but Git would still name the new one.
 
 *Done when* a release that fails its tests never reaches users, `gitops` names the version that runs, and the next environment refuses the failed release.
