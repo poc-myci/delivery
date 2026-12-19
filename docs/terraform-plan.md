@@ -4,7 +4,7 @@ The rules, environments and settings around this platform were made by hand. Thi
 
 **The idea:** [`apps/apps.yaml`](../apps/apps.yaml) stays the only list of apps. Terraform reads it and sets up each app's repo. Adding an app becomes one reviewed change.
 
-**Status (19 December 2026):** steps 0 and 1 are done, and so are the rules and environments of step 2. The code is in [`github-config`](https://github.com/poc-myci/github-config), and a plan reports no changes. The organization's settings are still made by hand, because they need the `admin:org` scope.
+**Status (19 December 2026):** steps 0 and 1 are done, and so are the rules and environments of step 2. Of step 3, the Terraform part is done: `second-app` was added through the registry. Its first release waits for the trust policy that is made by hand. The code is in [`github-config`](https://github.com/poc-myci/github-config), and a plan reports no changes. The organization's settings are still made by hand, because they need the `admin:org` scope.
 
 ## What goes where
 
@@ -84,10 +84,10 @@ Leave `sha_pinning_required` off. It also applies to reusable workflows, so it w
 
 ### 3. Add an app through the registry
 
-- [ ] Create each new app's workflow files before its branch rule, with `depends_on`. After that, the rule blocks direct pushes, Terraform's included. Set `ignore_changes` on their content.
-- [ ] Refuse an app whose repo ID differs from the one in `apps.yaml`. The core configuration does this already.
+- [x] Create each new app's workflow files before its branch rule, with `depends_on`. After that, the rule blocks direct pushes, Terraform's included. Set `ignore_changes` on their content.
+- [x] Refuse an app whose repo ID differs from the one in `apps.yaml`. The core configuration does this already.
 - [ ] Test with a third app repo: create it, add it to `apps.yaml`, move `stable`, apply.
-- [ ] Write the onboarding steps in the README, including the parts done by hand.
+- [x] Write the onboarding steps in the README, including the parts done by hand.
 
 *Done when* the third app ships to dev, and its only manual steps were the ones in the [checklist](#by-hand).
 
