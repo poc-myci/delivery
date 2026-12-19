@@ -27124,8 +27124,8 @@ var App = external_exports.strictObject({
   if (environments.some((name, i) => name !== ENVIRONMENTS[i])) {
     ctx.addIssue({ code: "custom", path: ["environments"], message: `must follow the order ${ENVIRONMENTS.join(", ")}, without gaps` });
   }
-  if (environments.length > 1 && approvers.length === 0) {
-    ctx.addIssue({ code: "custom", path: ["approvers"], message: "staging and prod need at least one approver" });
+  if (environments.includes("prod") && approvers.length === 0) {
+    ctx.addIssue({ code: "custom", path: ["approvers"], message: "prod needs at least one approver" });
   }
 });
 var Registry = external_exports.strictObject({ apps: external_exports.array(App) }).superRefine(({ apps }, ctx) => {
@@ -27194,7 +27194,7 @@ function github(token, api, request = fetch) {
     },
     async put(path, body) {
       const response = await call(path, { method: "PUT", body: JSON.stringify(body) });
-      if (!response.ok) await fail(path, response);
+      return response.ok ? await response.json() : fail(path, response);
     }
   };
 }
@@ -27245,7 +27245,7 @@ function approversOf(environment, team, authors, history2) {
 }
 
 // src/promotion.ts
-var PROTECTED = ["staging", "prod"];
+var PROTECTED = ["prod"];
 var MAX_COMMITS = 250;
 var PAGE = 100;
 var tooMany = (hint = "") => new InputError(`This promotion has more than ${MAX_COMMITS} commits, which is too many to check who wrote them.${hint}`);

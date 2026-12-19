@@ -3,7 +3,7 @@ export interface GitHub {
   get<T>(path: string): Promise<T>;
   /** Undefined when it does not exist. */
   find<T>(path: string): Promise<T | undefined>;
-  put(path: string, body: object): Promise<void>;
+  put<T>(path: string, body: object): Promise<T>;
 }
 
 export function github(token: string, api: string, request: typeof fetch = fetch): GitHub {
@@ -26,9 +26,9 @@ export function github(token: string, api: string, request: typeof fetch = fetch
       if (response.status === 404) return undefined;
       return response.ok ? ((await response.json()) as T) : fail(path, response);
     },
-    async put(path, body) {
+    async put<T>(path: string, body: object) {
       const response = await call(path, { method: 'PUT', body: JSON.stringify(body) });
-      if (!response.ok) await fail(path, response);
+      return response.ok ? ((await response.json()) as T) : fail(path, response);
     },
   };
 }

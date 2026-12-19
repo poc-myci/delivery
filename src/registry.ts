@@ -19,8 +19,8 @@ const App = z
     if (environments.some((name, i) => name !== ENVIRONMENTS[i])) {
       ctx.addIssue({ code: 'custom', path: ['environments'], message: `must follow the order ${ENVIRONMENTS.join(', ')}, without gaps` });
     }
-    if (environments.length > 1 && approvers.length === 0) {
-      ctx.addIssue({ code: 'custom', path: ['approvers'], message: 'staging and prod need at least one approver' });
+    if (environments.includes('prod') && approvers.length === 0) {
+      ctx.addIssue({ code: 'custom', path: ['approvers'], message: 'prod needs at least one approver' });
     }
   });
 

@@ -28,7 +28,10 @@ function fake(answers: Record<string, unknown>) {
       return answers[path] as any;
     },
     find: async (path) => answers[path] as any,
-    put: async (path, body) => void puts.push({ path, body }),
+    put: async (path, body) => {
+      puts.push({ path, body });
+      return { commit: { sha: 'new' } } as any;
+    },
   };
   return { api, puts };
 }
@@ -97,9 +100,9 @@ describe('a promotion', () => {
     });
   });
 
-  it('to dev needs no approval', async () => {
+  it.each(['dev', 'staging'])('to %s needs no approval', async (environment) => {
     const api = history({ '/repos/org/a/actions/runs/7/approvals': [] });
-    expect((await promote(api, { ...request, environment: 'dev' })).approvers).toEqual([]);
+    expect((await promote(api, { ...request, environment })).approvers).toEqual([]);
   });
 
   it.each([
@@ -134,14 +137,17 @@ describe('the GitOps repo', () => {
 
   it('gets a commit that replaces only the version that was read', async () => {
     const { api, puts } = fake({ [path]: file('old') });
-    expect(await record(api, promotion)).toBe(true);
+    expect(await record(api, promotion)).toEqual({ changed: true, commit: 'new' });
     expect(puts[0]!.body.sha).toBe('old');
     expect(puts[0]!.body.message).toContain('Approved by: ana');
   });
 
   it('is left alone when the release is there already', async () => {
-    const { api, puts } = fake({ [path]: file(manifest(promotion)) });
-    expect(await record(api, promotion)).toBe(false);
+    const { api, puts } = fake({
+      [path]: file(manifest(promotion)),
+      '/repos/poc-myci/gitops/commits?path=environments/prod/a.yaml&per_page=1': [{ sha: 'before' }],
+    });
+    expect(await record(api, promotion)).toEqual({ changed: false, commit: 'before' });
     expect(puts).toEqual([]);
   });
 });

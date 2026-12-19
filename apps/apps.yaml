@@ -4,7 +4,7 @@
 #   Find it with: gh api repos/OWNER/NAME --jq .id
 # - path is the app's directory in its repo. It defaults to the root.
 # - environments follow the order dev, staging, prod. An app may stop early.
-# - approvers decide about staging and prod.
+# - approvers decide about prod. Nobody can approve a change of their own.
 # - baseline is only for a repo with a long history: a commit up to which the platform accepts the
 #   code as it is. Without it, the first promotion checks who wrote every commit.
 apps:
@@ -13,21 +13,21 @@ apps:
     repositoryId: 1503183205
     image: ghcr.io/poc-myci/sample-app
     environments: [dev, staging, prod]
-    approvers: [lukewpc]
+    approvers: [lukewpc, motysteb]
 
   - app: hostile-app
     repo: poc-myci/hostile-app
     repositoryId: 1503183257
     image: ghcr.io/poc-myci/hostile-app
     environments: [dev, staging, prod]
-    approvers: [lukewpc]
+    approvers: [lukewpc, motysteb]
 
   - app: second-app
     repo: poc-myci/second-app
     repositoryId: 1503290203
     image: ghcr.io/poc-myci/second-app
     environments: [dev, staging]
-    approvers: [lukewpc]
+    approvers: [lukewpc, motysteb]
 
   # A small app in this repo, so that CI can run the real workflow. It is never released.
   - app: self-test

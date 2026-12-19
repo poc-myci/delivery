@@ -4,7 +4,7 @@ import type { Deploy } from './plan.ts';
 import type { App } from './registry.ts';
 import { InputError } from './schema.ts';
 
-export const PROTECTED: readonly string[] = ['staging', 'prod'];
+export const PROTECTED: readonly string[] = ['prod'];
 
 export interface Promotion {
   app: string;

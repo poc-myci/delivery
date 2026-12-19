@@ -6,6 +6,8 @@ inputs:
   image: { description: "The image's name, without a tag", required: true }
   digest: { description: "The image's digest", required: true }
   deploy: { description: "What the GitOps repo has to know about the app, as JSON", required: true }
+outputs:
+  commit: { description: The commit in the GitOps repo that has the release, value: "${{ steps.record.outputs.commit }}" }
 runs:
   using: composite
   steps:
@@ -39,7 +41,8 @@ runs:
         owner: poc-myci
         repositories: gitops
         permission-contents: write
-    - uses: $/actions/record
+    - id: record
+      uses: $/actions/record
       with:
         promotion: ${{ steps.handoff.outputs.promotion }}
         token: ${{ steps.gitops.outputs.token }}
