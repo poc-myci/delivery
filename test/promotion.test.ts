@@ -16,7 +16,7 @@ const request: Request = {
   runUrl: 'https://run',
   current: sha('1'),
 };
-const commit = (id: string, login: string) => ({ sha: id, author: { login }, committer: { login }, parents: [{}], commit: {} });
+const commit = (id: string, login: string) => ({ sha: id, author: { login }, committer: { login }, parents: [{}], commit: { verification: { verified: true } } });
 const approvedBy = (login: string) => [{ state: 'approved', user: { login }, environments: [{ name: 'prod' }] }];
 
 /** Answers from a list, and fails for anything that is not on it. */
@@ -91,6 +91,12 @@ describe('a promotion', () => {
     it('starts at the baseline, if the app has one', async () => {
       const app = { ...request.app, baseline: sha('1') };
       expect((await promote(history(), { ...first, app })).authors).toEqual(['ben', 'cat', 'dan', 'eve']);
+    });
+
+    it('skips what a newer baseline accepts', async () => {
+      const compare = (from: string, to: string, commits: object[]) => ({ [`/repos/org/a/compare/${from}...${to}`]: { status: 'ahead', total_commits: commits.length, commits } });
+      const api = history({ ...compare(sha('1'), sha('3'), []), ...compare(sha('3'), sha('2'), [commit(sha('2'), 'cat')]) });
+      expect((await promote(api, { ...request, app: { ...request.app, baseline: sha('3') } })).authors).toEqual(['cat', 'dan', 'eve']);
     });
 
     it('is refused when the history is too long', async () => {

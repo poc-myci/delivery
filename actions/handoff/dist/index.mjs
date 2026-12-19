@@ -27216,20 +27216,27 @@ async function currentCommit(api, app, environment) {
 
 // src/approval.ts
 var isMergeByGitHub = ({ parents, committer, commit }) => parents.length > 1 && committer?.login === "web-flow" && commit.verification?.verified === true;
+function requireSignature({ sha, commit }) {
+  if (commit.verification?.verified !== true) {
+    throw new InputError(`Commit ${sha} has no signature that GitHub could verify, so nobody can be ruled out as its author. See docs.github.com/authentication/managing-commit-signature-verification.`);
+  }
+}
 function loginOf(user, role, sha) {
   if (!user) {
     throw new InputError(`The ${role} of commit ${sha} has no GitHub account, so nobody can be ruled out as its author. Its email address must belong to an account: see github.com/settings/emails.`);
   }
   return user.login;
 }
-var peopleOf = (commits) => [
-  ...new Set(
+function peopleOf(commits) {
+  commits.forEach(requireSignature);
+  return [...new Set(
     commits.filter((commit) => !isMergeByGitHub(commit)).flatMap(({ sha, author, committer }) => [loginOf(author, "author", sha), loginOf(committer, "committer", sha)]).filter((login) => login !== "web-flow")
     // GitHub itself, for a commit made on its website
-  )
-];
+  )];
+}
 function authorsOf(changes2) {
   const authors = changes2.flatMap(({ commit, pulls }) => {
+    requireSignature(commit);
     const own2 = pulls.length === 0 ? peopleOf([commit]) : isMergeByGitHub(commit) ? [] : [loginOf(commit.author, "author", commit.sha)];
     return [...own2, ...pulls.flatMap(({ user, commits }) => [...user ? [user.login] : [], ...peopleOf(commits)])];
   });
@@ -27260,7 +27267,11 @@ async function history(api, { app, commit }) {
 }
 async function changes(api, request) {
   const { app, commit } = request;
-  const current = request.current ?? app.baseline;
+  let current = request.current ?? app.baseline;
+  if (request.current && app.baseline && request.current !== app.baseline) {
+    const { status } = await api.get(`/repos/${app.repo}/compare/${request.current}...${app.baseline}`);
+    if (status === "ahead") current = app.baseline;
+  }
   if (current === void 0) return history(api, request);
   if (current === commit) return [await api.get(`/repos/${app.repo}/commits/${commit}`)];
   const comparison = await api.get(

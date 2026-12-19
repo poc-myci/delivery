@@ -1,5 +1,5 @@
 name: authorship
-description: Fails when a commit of a pull request has an author without a GitHub account
+description: Fails when a commit of a pull request is not signed, or has an author without a GitHub account
 inputs:
   token: { description: "A token that can read the repo", required: true }
 runs:

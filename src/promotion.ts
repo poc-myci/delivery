@@ -53,7 +53,12 @@ async function history(api: GitHub, { app, commit }: Request): Promise<Commit[]>
 /** Everything that this promotion would add to the environment, and not only the last commit. */
 async function changes(api: GitHub, request: Request): Promise<Commit[]> {
   const { app, commit } = request;
-  const current = request.current ?? app.baseline;
+  let current = request.current ?? app.baseline;
+  // An older release can be followed by commits that the baseline accepts as they are.
+  if (request.current && app.baseline && request.current !== app.baseline) {
+    const { status } = await api.get<{ status: string }>(`/repos/${app.repo}/compare/${request.current}...${app.baseline}`);
+    if (status === 'ahead') current = app.baseline;
+  }
   if (current === undefined) return history(api, request);
   if (current === commit) return [await api.get<Commit>(`/repos/${app.repo}/commits/${commit}`)];
   const comparison = await api.get<{ status: string; total_commits: number; commits: Commit[] }>(
