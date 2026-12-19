@@ -1,0 +1,46 @@
+# Verifies an app, then publishes and signs its image. The cluster trusts images by the name of
+# this file and its branch, so renaming it or moving a signing job out of it breaks releases.
+name: release
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  verify:
+    uses: $/.github/workflows/verify.yml
+    permissions: { contents: read }
+
+  publish: # platform code only: this job can sign, so app code never runs in it
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      attestations: write
+      contents: read
+      id-token: write
+      packages: write
+    env:
+      DIGEST: ${{ needs.verify.outputs.digest }}
+      IMAGE: ${{ needs.verify.outputs.image }}
+    steps:
+      - uses: $/actions/guard
+        with: { environments: "${{ needs.verify.outputs.environments }}" }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: image }
+      - name: Refuse an image that changed after the scan
+        run: |
+          actual=$(skopeo inspect --format '{{.Digest}}' oci-archive:image.tar)
+          [ "$actual" = "$DIGEST" ] || { echo "::error title=Release::The image changed after the scan: $DIGEST became $actual."; exit 1; }
+      - name: Push
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          skopeo copy --preserve-digests oci-archive:image.tar "docker://$IMAGE:$GITHUB_SHA"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.verify.outputs.image }}
+          subject-digest: ${{ needs.verify.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false

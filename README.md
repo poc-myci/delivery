@@ -18,11 +18,18 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 | `apps/apps.yaml` | Which apps exist, with their repo, image, environments and approvers |
 | `policy/policy.yaml` | Limits for every app |
 | `src/` | The planner: turns an app's `delivery.yaml` and the policy into a list of jobs |
-| `actions/` | `plan` (built from `src/`), `scan` and `smoke` |
+| `actions/` | `plan` (built from `src/`), `scan`, `smoke` and `guard` |
 | `.github/workflows/verify.yml` | Checks, builds, scans and smoke-tests an app. Holds no credential that can push, sign or deploy |
+| `.github/workflows/release.yml` | Verifies an app, then publishes and signs its image |
 | `.github/workflows/ci.yml` | Tests the platform, and runs `verify.yml` with the small app in `test/app` |
 
-Still to come: `release.yml`, the actions `guard` and `handoff`, and the cluster's admission policy. App repos will call the workflows on the branch `stable`. Changes land on `main` first.
+Still to come: the action `handoff`, and the cluster's admission policy.
+
+App repos call the workflows on the branch `stable`. Changes land on `main` first. `stable` accepts only commits that passed CI:
+
+```sh
+git push origin main:stable
+```
 
 ## What an app team writes
 
