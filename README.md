@@ -23,7 +23,7 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 | `.github/workflows/release.yml` | Verifies an app, publishes and signs its image, then promotes it to dev, staging and prod |
 | `.github/workflows/ci.yml` | Tests the platform, and runs `verify.yml` with the small app in `test/app` |
 
-Still to come: the cluster's admission policy.
+`cluster/setup.sh ENVIRONMENT APP...` makes a cluster admit only what the platform released and promoted to that environment.
 
 App repos call the workflows on the branch `stable`. Changes land on `main` first. `stable` accepts only commits that passed CI:
 
