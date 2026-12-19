@@ -7,6 +7,7 @@ inputs:
   token: { description: A token that can read public repos, required: true }
 outputs:
   success: { description: "The success, as JSON" }
+  failed: { description: "'true' when the cluster reported a failure" }
 runs:
   using: node24
   main: dist/index.mjs
