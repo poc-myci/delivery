@@ -139,6 +139,7 @@ describe('the GitOps repo', () => {
     expect(pod.spec.containers[0]).toMatchObject({ image: deployment.spec.template.spec.containers[0].image, command: ['sh', '-c', 'test "$APP_URL"'] });
     expect(pod.spec).toMatchObject({ restartPolicy: 'Never', activeDeadlineSeconds: 120 });
     expect(pod.metadata.labels).not.toHaveProperty('app');
+    for (const { spec } of [pod, deployment.spec.template]) expect(spec.containers[0].securityContext).toMatchObject({ runAsNonRoot: true });
   });
 
   it('gets a commit that replaces only the version that was read', async () => {

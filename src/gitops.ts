@@ -30,7 +30,8 @@ export async function currentCommit(api: GitHub, app: string, environment: strin
 export function manifest({ app, environment, image, digest, deploy, commit, run }: Promotion): string {
   const namespace = `${app}-${environment}`;
   const labels = { app };
-  const container = { name: 'app', image: `${image}@${digest}`, securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ['ALL'] } } };
+  // Kubernetes then refuses an image that runs as root, or that names its user instead of numbering it.
+  const container = { name: 'app', image: `${image}@${digest}`, securityContext: { runAsNonRoot: true, allowPrivilegeEscalation: false, capabilities: { drop: ['ALL'] } } };
   const documents: object[] = [
     {
       apiVersion: 'apps/v1',
