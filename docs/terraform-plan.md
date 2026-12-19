@@ -4,7 +4,7 @@ The rules, environments and settings around this platform were made by hand. Thi
 
 **The idea:** [`apps/apps.yaml`](../apps/apps.yaml) stays the only list of apps. Terraform reads it and sets up each app's repo. Adding an app becomes one reviewed change.
 
-**Tested so far (19 December 2026):** the [core](#core-configuration) ran against the real org with `terraform plan`, using Terraform 1.11 and version 6.13 of the [GitHub provider](https://registry.terraform.io/providers/integrations/github/latest/docs). It matched two rulesets and four environments. Its only change was to restore the reviewers that `hostile-app` had removed from its staging environment as a test. Nothing has been applied.
+**Status (19 December 2026):** steps 0 and 1 are done, and so are the rules and environments of step 2. The code is in [`github-config`](https://github.com/poc-myci/github-config), and a plan reports no changes. The organization's settings are still made by hand, because they need the `admin:org` scope.
 
 ## What goes where
 
@@ -42,20 +42,20 @@ github-config/
 
 ### 0. Prepare
 
-- [ ] Add a job `passed` to `verify.yml`. It always runs, and fails unless every other job succeeded. GitHub counts a skipped job as passed, so today each rule has to list every job, including the app's own checks.
-- [ ] Move `stable` forward, and confirm that a failed check makes `verify / passed` fail.
-- [ ] Require only `verify / passed` in the app repos, and `unit` and `self-test / passed` for `stable`. The rule for `stable` now names only `self-test / smoke`, which is skipped and so counts as passed when an earlier job fails.
+- [x] Add a job `passed` to `verify.yml`. It always runs, and fails unless every other job succeeded. GitHub counts a skipped job as passed, so each rule had to list every job, including the app's own checks.
+- [x] Move `stable` forward, and confirm that a failed check makes `verify / passed` fail.
+- [x] Require only `verify / passed` in the app repos, and `unit` and `self-test / passed` for `stable`. The rule for `stable` named only `self-test / smoke`, which is skipped and so counts as passed when an earlier job fails.
 - [ ] Give the local GitHub login the `admin:org` scope, for organization settings: `gh auth refresh -h github.com -s admin:org`. Remove it after step 4.
 
 *Done when* renaming a check in an app's `delivery.yaml` needs no change to any rule.
 
 ### 1. Adopt what exists
 
-- [ ] Create `github-config` with `versions.tf`, `registry.tf`, `apps.tf`, `platform.tf` and `imports.tf`.
-- [ ] Import the rulesets and environments below, and the repos `delivery` and `gitops`.
-- [ ] Set `prevent_destroy` on the repos, and `archive_on_destroy` as a second safeguard.
-- [ ] Run `plan`. Explain every difference, and fix the code until only intended changes remain.
-- [ ] Apply by hand, with the state in a local file outside the repo. Delete `imports.tf`.
+- [x] Create `github-config` with `versions.tf`, `registry.tf`, `apps.tf`, `platform.tf` and `imports.tf`.
+- [x] Import the rulesets and environments below, and the repos `delivery` and `gitops`.
+- [x] Set `prevent_destroy` on the repos, and `archive_on_destroy` as a second safeguard.
+- [x] Run `plan`. Explain every difference, and fix the code until only intended changes remain.
+- [x] Apply by hand, with the state in a local file outside the repo. Delete `imports.tf`.
 
 | Import | ID |
 | --- | --- |
@@ -71,10 +71,10 @@ github-config/
 
 One pull request each, so that each can be reverted alone.
 
-- [ ] **`gitops`, branch `main`:** it has no rule today. Block deletion and force pushes, and require a pull request for everyone except the app `poc-myci-promoter` (App ID 6298382). Rollbacks then go through a pull request too.
-- [ ] **`delivery`, branch `main`:** require a pull request and passing CI.
-- [ ] **`github-config`, branch `main`:** the same.
-- [ ] **Environments:** set `can_admins_bypass = false`.
+- [x] **`gitops`, branch `main`:** it had no rule. Block deletion and force pushes, and require a pull request for everyone except the app `poc-myci-promoter` (App ID 6298382). Rollbacks then go through a pull request too.
+- [x] **`delivery`, branch `main`:** require a pull request and passing CI.
+- [x] **`github-config`, branch `main`:** the same.
+- [x] **Environments:** set `can_admins_bypass = false`.
 - [ ] **Organization:** read-only workflow tokens by default, and only the actions that the platform uses. First check that Dependabot and `hostile-app`'s attacks still run.
 - [ ] **`scripts/org.sh`:** forbid runners registered by single repos. Add execution protections if the free plan offers them.
 
@@ -95,7 +95,7 @@ Leave `sha_pinning_required` off. It also applies to reusable workflows, so it w
 
 - [ ] Move the state to a remote backend with locking that accepts GitHub's OIDC tokens. See [decisions](#decisions-to-make).
 - [ ] Create a second GitHub App, `poc-myci-config`, with only the permissions that the plan needs. Its trust policy names `apply.yml` on `main` of `github-config`, so there is no stored key. `create-github-app-token` gets a token, and the provider reads it from `GITHUB_TOKEN`.
-- [ ] `check.yml`, on pull requests: format, validate and test. It gets no credentials.
+- [ ] `check.yml`, on pull requests: format, validate and test. It gets no credentials. It exists since step 2, without the tests.
 - [ ] `apply.yml`, on `main`: plan, wait for approval in an environment, then apply exactly the plan that was approved.
 - [ ] `drift.yml`, every day: plan, run `scripts/org.sh` in check mode, and open an issue when anything differs. It also catches changes to `apps.yaml` that have not been applied. It needs a trust policy of its own.
 
@@ -139,7 +139,7 @@ For each app:
 
 ## Core configuration
 
-This is the part that was tested, with the list of checks replaced by `passed` from step 0. The import IDs are in step 1.
+This is where step 1 started. The current code is in [`github-config`](https://github.com/poc-myci/github-config).
 
 ```terraform
 data "github_repository_file" "registry" {
