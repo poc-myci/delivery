@@ -4,7 +4,7 @@ outputs:
   checks: { description: "The app's checks, as a JSON list" }
   smoke: { description: "The smoke test, as JSON: port and path" }
   environments: { description: "The app's environments in promotion order, as a JSON list" }
-  image: { description: ""The image's name, without a tag"" }
+  image: { description: "The image's name, without a tag" }
   path: { description: "The app's directory in its repo" }
 runs:
   using: node24
