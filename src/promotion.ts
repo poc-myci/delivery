@@ -1,4 +1,4 @@
-import { approversOf, authorsOf, type Commit, type Review } from './approval.ts';
+import { approversOf, authorsOf, type Commit, type MergedPull, type Review } from './approval.ts';
 import type { GitHub } from './github.ts';
 import type { App } from './registry.ts';
 import { InputError } from './schema.ts';
@@ -63,6 +63,18 @@ async function changes(api: GitHub, request: Request): Promise<Commit[]> {
   return comparison.commits;
 }
 
+/** The commits that were pushed to a pull request, even when a squash replaced them. */
+async function pushedTo(api: GitHub, repo: string, number: number): Promise<Commit[]> {
+  const commits: Commit[] = [];
+  for (let page = 1; ; page++) {
+    const batch = await api.get<Commit[]>(`/repos/${repo}/pulls/${number}/commits?per_page=${PAGE}&page=${page}`);
+    commits.push(...batch);
+    // GitHub never lists more than this, and does not say when it left some out.
+    if (commits.length >= MAX_COMMITS) throw new InputError(`Pull request #${number} has ${MAX_COMMITS} commits or more, which is too many to check who wrote them.`);
+    if (batch.length < PAGE) return commits;
+  }
+}
+
 /** Decides whether an image may go to an environment. Throws when it may not. */
 export async function promote(api: GitHub, request: Request): Promise<Promotion> {
   const { app, environment, image, digest, commit, runId, runUrl } = request;
@@ -71,9 +83,22 @@ export async function promote(api: GitHub, request: Request): Promise<Promotion>
   if (!/^sha256:[0-9a-f]{64}$/.test(digest)) throw new InputError('The digest is not valid.');
 
   const commits = await changes(api, request);
-  const pulls: { user: { login: string } | null; merged_at: string | null }[] = [];
-  for (const { sha } of commits) pulls.push(...(await api.get<typeof pulls>(`/repos/${app.repo}/commits/${sha}/pulls?per_page=100`)));
-  const authors = authorsOf(commits, pulls.filter(({ merged_at }) => merged_at !== null));
+  const merged = new Map<number, MergedPull>(); // one pull request can hold many of the commits
+  const changed: { commit: Commit; pulls: MergedPull[] }[] = [];
+  for (const commit of commits) {
+    const pulls: MergedPull[] = [];
+    const found = await api.get<{ number: number; user: { login: string } | null; merged_at: string | null }[]>(
+      `/repos/${app.repo}/commits/${commit.sha}/pulls?per_page=100`,
+    );
+    for (const { number, user, merged_at } of found) {
+      if (merged_at === null) continue;
+      const pull = merged.get(number) ?? { user, commits: await pushedTo(api, app.repo, number) };
+      merged.set(number, pull);
+      pulls.push(pull);
+    }
+    changed.push({ commit, pulls });
+  }
+  const authors = authorsOf(changed);
 
   const approvers = PROTECTED.includes(environment)
     ? approversOf(environment, app.approvers, authors, await api.get<Review[]>(`/repos/${app.repo}/actions/runs/${runId}/approvals`))

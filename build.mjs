@@ -1,7 +1,7 @@
 import { build } from 'esbuild';
 
 await Promise.all(
-  ['plan', 'handoff', 'record'].map((name) =>
+  ['plan', 'authorship', 'handoff', 'record'].map((name) =>
     build({
       entryPoints: [`src/${name}-action.ts`],
       outfile: `actions/${name}/dist/index.mjs`,

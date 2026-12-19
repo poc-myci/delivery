@@ -20,14 +20,40 @@ export interface Commit {
 const isMergeByGitHub = ({ parents, committer, commit }: Commit): boolean =>
   parents.length > 1 && committer?.login === 'web-flow' && commit.verification?.verified === true;
 
-/** Everyone who had a hand in a change: who wrote its commits, and who opened its pull requests. */
-export function authorsOf(commits: Commit[], pullRequests: { user: { login: string } | null }[]): string[] {
-  const authors = commits.filter((commit) => !isMergeByGitHub(commit)).map(({ sha, author }) => {
-    // Without an account there is nobody to compare the approver with.
-    if (!author) throw new InputError(`The author of commit ${sha} has no GitHub account, so nobody can be ruled out as its author.`);
-    return author.login;
+/** A pull request that was merged, with the commits that were pushed to it. */
+export interface MergedPull {
+  user: { login: string } | null;
+  commits: Commit[];
+}
+
+/** Without an account there is nobody to compare an approver with. */
+function loginOf(user: { login: string } | null, role: string, sha: string): string {
+  if (!user) {
+    throw new InputError(`The ${role} of commit ${sha} has no GitHub account, so nobody can be ruled out as its author. Its email address must belong to an account: see github.com/settings/emails.`);
+  }
+  return user.login;
+}
+
+/** Who wrote a commit, and who made it: one person can commit under the name of another. */
+export const peopleOf = (commits: Commit[]): string[] => [
+  ...new Set(
+    commits
+      .filter((commit) => !isMergeByGitHub(commit))
+      .flatMap(({ sha, author, committer }) => [loginOf(author, 'author', sha), loginOf(committer, 'committer', sha)])
+      .filter((login) => login !== 'web-flow'), // GitHub itself, for a commit made on its website
+  ),
+];
+
+/**
+ * Everyone who had a hand in a change. A squash keeps one author of a pull request, so the commits
+ * that were pushed to it count too.
+ */
+export function authorsOf(changes: { commit: Commit; pulls: MergedPull[] }[]): string[] {
+  const authors = changes.flatMap(({ commit, pulls }) => {
+    // The committer of a commit from a pull request may be whoever merged it, who wrote nothing.
+    const own = pulls.length === 0 ? peopleOf([commit]) : isMergeByGitHub(commit) ? [] : [loginOf(commit.author, 'author', commit.sha)];
+    return [...own, ...pulls.flatMap(({ user, commits }) => [...(user ? [user.login] : []), ...peopleOf(commits)])];
   });
-  for (const { user } of pullRequests) if (user) authors.push(user.login);
   return [...new Set(authors)];
 }
 

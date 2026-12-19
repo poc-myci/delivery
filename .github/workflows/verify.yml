@@ -26,6 +26,9 @@ jobs:
         with: { persist-credentials: false }
       - id: plan
         uses: $/actions/plan
+      - if: github.event_name == 'pull_request' # a promotion checks this too, but then it is too late to fix a commit
+        uses: $/actions/authorship
+        with: { token: "${{ github.token }}" }
 
   checks: # app code
     needs: plan
