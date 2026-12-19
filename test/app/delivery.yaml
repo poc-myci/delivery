@@ -1,8 +1,8 @@
 checks:
   - name: has-page
     image: busybox:1.37
-    run: grep -q healthy health
+    run: "false"
   - name: sees-no-credentials
     image: busybox:1.37
-    run: '! env | grep -iE "token|secret|password"'
+    run: "false"
 smoke: { port: 8080, path: /health }
