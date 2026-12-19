@@ -31,6 +31,8 @@ App repos call the workflows on the branch `stable`. Changes land on `main` firs
 git push origin main:stable
 ```
 
+The rules and environments on GitHub are set by hand for now. [`docs/terraform-plan.md`](docs/terraform-plan.md) is the plan to manage them with Terraform.
+
 ## What an app team writes
 
 ```yaml
