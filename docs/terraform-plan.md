@@ -12,14 +12,14 @@ The rules, environments and settings around this platform were made by hand. Thi
 | --- | --- |
 | Branch rules of all repos | Terraform |
 | Staging and prod environments, with reviewers from `apps.yaml` | Terraform |
-| The repos `delivery` and `gitops` themselves | Terraform, protected against deletion |
+| The repos `delivery`, `clusters` and `gitops` themselves | Terraform, protected against deletion |
 | App repos themselves | Their teams. Terraform looks them up and sets rules on them, so it can never delete one |
 | Workflow files in app repos | Terraform creates them once. Later changes go through pull requests |
 | Org defaults: allowed actions, token permissions, who can create repos | Terraform |
 | Execution protections, and the ban on runners registered by single repos | A script that calls GitHub's API, until the provider [supports them](https://github.com/integrations/terraform-provider-github/issues/3683) |
 | The GitHub App, its trust policies, public packages, required two-factor sign-in | By hand, with a [checklist](#by-hand) |
 | `policy/`, `src/`, `actions/`, workflows | This repo, released through `stable` |
-| Cluster policy | `cluster/`, later GitOps |
+| Cluster policy | The repo [`clusters`](https://github.com/poc-myci/clusters), later GitOps |
 
 ## Where the code lives
 

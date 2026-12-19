@@ -44,9 +44,9 @@ The old commits of each app are not signed, so each has a `baseline` in `apps.ya
 
 ## 2. Deploy with Argo CD
 
-Each environment keeps its own cluster, because `cluster/policy.yaml` admits images for one environment. Each cluster runs its own Argo CD, which pulls from `gitops`. No cluster credential leaves the cluster, and GitHub needs no way in.
+Each environment keeps its own cluster, because [`policy.yaml`](https://github.com/poc-myci/clusters/blob/main/policy.yaml) admits images for one environment. Each cluster runs its own Argo CD, which pulls from `gitops`. No cluster credential leaves the cluster, and GitHub needs no way in.
 
-- [x] Add `cluster/up.sh ENVIRONMENT`: create a k3d cluster with a name of its own, run `setup.sh`, then install Argo CD at a pinned version.
+- [x] Add `up.sh ENVIRONMENT`, now in `clusters`: create a k3d cluster with a name of its own, run `setup.sh`, then install Argo CD at a pinned version.
 - [x] Add one Application for each app, which reads only that app's file. Turn on automatic sync, self-heal and pruning.
 - [x] Add one `AppProject` for each app. It allows only its own namespace and the kinds that the platform writes.
 - [x] Let `setup.sh` keep making the namespaces. Their labels switch on the image policy, so Argo CD must not own them.
@@ -191,7 +191,7 @@ A review of the [trust design](cross-repo-trust.md) found two gaps. A test again
 - [x] Refuse commands in lifecycle hooks and probes. The policy refused `command`, but these run one too.
 - [x] Refuse mounted secrets and other volumes, the token of a service account, and a change of the user, until an app needs one.
 - [x] Allow only the environment variables that the platform writes, until step 5 signs the settings.
-- [x] Add each of these to `cluster/test.sh`, next to the cases that must still work.
+- [x] Add each of these to `test.sh`, next to the cases that must still work.
 - [ ] Refuse images that run as root. An image can still choose root itself. The platform has to write `runAsNonRoot`, which needs a numeric user in each image. Every environment needs a release with it before the cluster can require it.
 
 One way to run a command stays open until step 5. The tests after a deploy are a command from `gitops`, and the cluster cannot check that the platform wrote it. So write access to `gitops` is enough to run a command in an app's own image, for at most 30 minutes, without a secret or a token.
@@ -221,8 +221,9 @@ Today the tests of step 3 run after users already reach the new version. Rollout
 - [x] Check that the image policy still covers every pod that a `Rollout` starts.
 - [x] Run `postDeploy` as an analysis before the switch. Only the platform may define an analysis, because it can start jobs. Rollouts does not test the first version of an app, so that one keeps its `PostSync` job.
 - [x] Report the result when the rollout has finished, and not when Argo CD has applied it. `prove` depends on this.
-- [ ] Set up each local cluster again, then move `stable`, then release each app.
-- [ ] After a failure, put the last good release back in `gitops`. Rollouts keeps the old version running, but Git would still name the new one.
+- [x] Set up each local cluster again, then move `stable`.
+- [ ] Release each app again.
+- [x] After a failure, put the last good release back in `gitops`. Rollouts keeps the old version running, but Git would still name the new one.
 
 *Done when* a release that fails its tests never reaches users, `gitops` names the version that runs, and the next environment refuses the failed release.
 

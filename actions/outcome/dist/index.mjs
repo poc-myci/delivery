@@ -27244,6 +27244,7 @@ await runAction("Deploy", async () => {
     const result = await outcome(api, app, environment, commit);
     if (result === "success") break;
     if (result === "failure") {
+      setOutputs({ failed: "true" });
       throw new InputError(`${app} did not become healthy in ${environment}, or its tests after the deploy failed. Argo CD in that cluster has the details.`);
     }
     if (Date.now() > deadline) throw new InputError(`The cluster of ${environment} did not report in time. Check that it runs, and then run the failed jobs again.`);

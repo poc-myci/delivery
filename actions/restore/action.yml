@@ -1,0 +1,10 @@
+name: restore
+description: Puts the last good release back in the GitOps repo after a failed one
+inputs:
+  environment: { description: The environment of the failed release, required: true }
+  commit: { description: The commit in the GitOps repo that has the failed release, required: true }
+  token: { description: A token that can read public repos, required: true }
+  gitops-token: { description: A token that can write to the GitOps repo, required: true }
+runs:
+  using: node24
+  main: dist/index.mjs
