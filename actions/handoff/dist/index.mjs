@@ -7269,7 +7269,7 @@ var require_public_api = __commonJS({
       }
       return doc;
     }
-    function parse4(src, reviver, options) {
+    function parse5(src, reviver, options) {
       let _reviver = void 0;
       if (typeof reviver === "function") {
         _reviver = reviver;
@@ -7310,7 +7310,7 @@ var require_public_api = __commonJS({
         return value.toString(options);
       return new Document.Document(value, _replacer, options).toString(options);
     }
-    exports.parse = parse4;
+    exports.parse = parse5;
     exports.parseAllDocuments = parseAllDocuments2;
     exports.parseDocument = parseDocument;
     exports.stringify = stringify2;
@@ -9231,18 +9231,18 @@ var validateAsync = async (schema, value, _ctx) => {
   return result.issues.length === 0;
 };
 var _encode = (_Err) => {
-  const parse4 = _parse(_Err);
+  const parse5 = _parse(_Err);
   const fn = (schema, value, _ctx, _params) => {
     const ctx = _ctx ? { ..._ctx, direction: "backward" } : { direction: "backward" };
-    return parse4(schema, value, ctx, finalizeParams(fn, _params));
+    return parse5(schema, value, ctx, finalizeParams(fn, _params));
   };
   return fn;
 };
 var encode = /* @__PURE__ */ _encode($ZodRealError);
 var _decode = (_Err) => {
-  const parse4 = _parse(_Err);
+  const parse5 = _parse(_Err);
   const fn = (schema, value, _ctx, _params) => {
-    return parse4(schema, value, _ctx, finalizeParams(fn, _params));
+    return parse5(schema, value, _ctx, finalizeParams(fn, _params));
   };
   return fn;
 };
@@ -10737,7 +10737,7 @@ function capSize(inst, size) {
   if (!caps.length)
     return;
   const cap = Math.min(...caps.map((c) => c[0]));
-  const parse4 = inst._zod.parse;
+  const parse5 = inst._zod.parse;
   inst._zod.parse = (payload, ctx) => {
     const n = size(payload.value);
     if (n > cap && !ctx?.skipChecks && ctx?.direction !== "backward") {
@@ -10751,7 +10751,7 @@ function capSize(inst, size) {
         }
       }
     }
-    return parse4(payload, ctx);
+    return parse5(payload, ctx);
   };
 }
 var arraySize = (input3) => Array.isArray(input3) ? input3.length : -1;
@@ -27203,13 +27203,15 @@ function github(token, api, request = fetch) {
 var import_yaml2 = __toESM(require_dist(), 1);
 var GITOPS_REPO = "poc-myci/gitops";
 var COMMIT = "delivery/commit";
+var WORKLOADS = ["Rollout", "Deployment"];
 var pathOf = (app, environment) => `environments/${environment}/${app}.yaml`;
 var read = (api, app, environment) => api.find(`/repos/${GITOPS_REPO}/contents/${pathOf(app, environment)}`);
+var textOf = (file2) => Buffer.from(file2.content, "base64").toString();
+var parse4 = (file2) => (0, import_yaml2.parseAllDocuments)(textOf(file2)).map((document) => document.toJS());
 async function currentCommit(api, app, environment) {
   const file2 = await read(api, app, environment);
   if (!file2) return void 0;
-  const documents = (0, import_yaml2.parseAllDocuments)(Buffer.from(file2.content, "base64").toString()).map((document) => document.toJS());
-  const commit = documents.find((document) => document?.kind === "Deployment")?.metadata?.annotations?.[COMMIT];
+  const commit = parse4(file2).find((document) => WORKLOADS.includes(document?.kind))?.metadata?.annotations?.[COMMIT];
   if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit)) throw new Error(`${pathOf(app, environment)} does not say which commit it runs`);
   return commit;
 }

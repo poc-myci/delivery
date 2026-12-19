@@ -24,7 +24,7 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 | `.github/workflows/release.yml` | Verifies an app, publishes and signs its image, then promotes it to dev, staging and prod. Each opens only when the image works in the one before |
 | `.github/workflows/ci.yml` | Tests the platform, and runs `verify.yml` with the small app in `test/app` |
 
-`cluster/setup.sh ENVIRONMENT APP...` makes a cluster admit only what the platform released and promoted to that environment. `cluster/argocd.sh` then installs Argo CD, which runs what `gitops` says. `cluster/test.sh` tries good and bad images in a prod cluster. The workflow `cluster` runs all three in a temporary cluster.
+`cluster/setup.sh ENVIRONMENT APP...` makes a cluster admit only what the platform released and promoted to that environment. It also refuses settings that would change what a good image does, such as a command, an environment variable or a volume. `cluster/argocd.sh` then installs Argo CD, which runs what `gitops` says, and Argo Rollouts, which lets users reach a new version only after its tests. `cluster/test.sh` tries good and bad images and settings in a prod cluster. The workflow `cluster` runs all three in a temporary cluster.
 
 ## Run an environment on your machine
 
@@ -35,7 +35,7 @@ export REPORTER_KEY=~/reporter.pem # the private key of the GitHub App poc-myci-
 cluster/up.sh dev sample-app hostile-app second-app # safe to repeat
 export KUBECONFIG=~/.local/state/poc-myci/dev.kubeconfig
 kubectl get applications -n argocd
-kubectl port-forward -n sample-app-dev deployment/sample-app 8080
+kubectl port-forward -n sample-app-dev service/sample-app 8080
 cluster/down.sh dev # deletes the cluster and its data
 ```
 
@@ -59,8 +59,8 @@ checks:
     run: node --test
     timeoutMinutes: 5 # optional
 smoke: { port: 8080, path: /health }
-postDeploy: # optional. Runs in the cluster after each deploy, from the app's own image
-  run: node smoke/orders.js # APP_URL is the app's address
+postDeploy: # optional. Runs in the cluster from the app's own image, before users reach a new version
+  run: node smoke/orders.js # APP_URL is the address of the new version. The image needs sh and timeout
   timeoutMinutes: 5 # optional
 ```
 
@@ -76,7 +76,7 @@ Branches share dev and staging, so the last one wins. The annotations of the Dep
 
 ## Add an app
 
-1. The app team creates a public repo with its code, a `Dockerfile` and a `delivery.yaml`, and without workflow files.
+1. The app team creates a public repo with its code, a `Dockerfile` and a `delivery.yaml`, and without workflow files. The `Dockerfile` ends with a user that is a number and not root, such as `USER 1000`.
 2. Add the app to `apps/apps.yaml` in a pull request. After merging, wait for CI on `main` and move `stable`.
 3. By hand: add a trust policy for the repo to the GitHub App `poc-myci-promoter`, as [the checklist](docs/terraform-plan.md#by-hand) describes.
 4. Plan and apply [`github-config`](https://github.com/poc-myci/github-config). It creates the environments, the workflow files and then the branch rule. The workflow file starts the first release.

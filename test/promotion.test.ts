@@ -159,19 +159,55 @@ describe('the GitOps repo', () => {
   const file = (content: string) => ({ content: Buffer.from(content).toString('base64'), sha: 'old' });
 
   it('remembers the commit of a release', async () => {
-    expect(await currentCommit(fake({ [path]: file(manifest(promotion)) }).api, 'a', 'prod')).toBe(sha('2'));
+    expect(await currentCommit(fake({ [path]: file(manifest(promotion, true)) }).api, 'a', 'prod')).toBe(sha('2'));
+    const before = '---\nkind: Deployment\nmetadata: { annotations: { delivery/commit: "' + sha('3') + '" } }';
+    expect(await currentCommit(fake({ [path]: file(before) }).api, 'a', 'prod')).toBe(sha('3'));
     expect(await currentCommit(fake({}).api, 'a', 'prod')).toBeUndefined();
     await expect(currentCommit(fake({ [path]: file('{}') }).api, 'a', 'prod')).rejects.toThrow('which commit');
   });
 
-  it('runs the tests after a deploy from the same image, and gives them an end', () => {
-    const documents = (promotion_: Parameters<typeof manifest>[0]) => parseAllDocuments(manifest(promotion_)).map((document) => document.toJS());
-    expect(documents(promotion).map(({ kind }) => kind)).toEqual(['Deployment', 'Service']);
-    const [deployment, , job] = documents({ ...promotion, deploy: { ...promotion.deploy, postDeploy: { run: 'test "$APP_URL"', timeoutMinutes: 2 } } });
+  const tested = { ...promotion, deploy: { ...promotion.deploy, postDeploy: { run: 'test "$APP_URL"', timeoutMinutes: 2 } } };
+  const documents = (...args: Parameters<typeof manifest>) => parseAllDocuments(manifest(...args)).map((document) => document.toJS());
+
+  it('tests a new version from the same image before users reach it', () => {
+    expect(documents(promotion, false).map(({ kind }) => kind)).toEqual(['Service', 'Service', 'Rollout', 'ConfigMap']);
+    const waves = documents(promotion, false).map(({ metadata }) => Number(metadata.annotations?.['argocd.argoproj.io/sync-wave'] ?? 0));
+    expect(waves).toEqual([0, 0, 1, 2]); // the last one makes Argo CD wait for the Rollout
+    expect(documents(promotion, false)[2].spec.strategy.blueGreen).toEqual({ activeService: 'a', previewService: 'a-preview' });
+    const [, , rollout, , job] = documents(tested, false);
+    expect(job).toBeUndefined();
+    const { templates, args } = rollout.spec.strategy.blueGreen.prePromotionAnalysis;
+    expect(templates).toEqual([{ templateName: 'post-deploy', clusterScope: true }]);
+    expect(Object.fromEntries(args.map(({ name, value }: { name: string; value: string }) => [name, value]))).toEqual({
+      image: rollout.spec.template.spec.containers[0].image,
+      script: 'test "$APP_URL"',
+      url: expect.stringContaining('http://a-preview:'),
+      seconds: '120',
+    });
+  });
+
+  it('tests the first version after the deploy, and gives the tests an end', () => {
+    const [, , rollout, , job] = documents(tested, true);
     const pod = job.spec.template;
-    expect(pod.spec.containers[0]).toMatchObject({ image: deployment.spec.template.spec.containers[0].image, command: ['sh', '-c', 'test "$APP_URL"'] });
+    expect(pod.spec.containers[0]).toMatchObject({ image: rollout.spec.template.spec.containers[0].image, command: ['sh', '-c', 'test "$APP_URL"'] });
     expect(pod.spec).toMatchObject({ restartPolicy: 'Never', activeDeadlineSeconds: 120 });
     expect(pod.metadata.labels).not.toHaveProperty('app');
+    for (const { spec } of [pod, rollout.spec.template]) expect(spec.containers[0].securityContext).toMatchObject({ runAsNonRoot: true });
+  });
+
+  it('gives a release with the same image new pods, because only those are tested', () => {
+    const pods = (commit: string) => documents({ ...tested, commit }, false)[2].spec.template;
+    expect(pods(sha('1'))).not.toEqual(pods(sha('2')));
+  });
+
+  it.each([
+    ['nothing', {}, true],
+    ['a Deployment', { [path]: file('kind: Deployment') }, true],
+    ['a Rollout', { [path]: file('kind: Rollout') }, false],
+  ])('is the first version when the environment has %s: %s', async (_, files, first) => {
+    const { api, puts } = fake(files);
+    await record(api, tested);
+    expect(Buffer.from(puts[0]!.body.content as string, 'base64').toString()).toBe(manifest(tested, first));
   });
 
   it('gets a commit that replaces only the version that was read', async () => {
@@ -181,12 +217,12 @@ describe('the GitOps repo', () => {
     expect(puts[0]!.body.message).toContain('Approved by: ana');
   });
 
-  it('is left alone when the release is there already', async () => {
+  it.each([true, false])('is left alone when the release is there already, as the first version: %s', async (first) => {
     const { api, puts } = fake({
-      [path]: file(manifest(promotion)),
+      [path]: file(manifest(tested, first)),
       '/repos/poc-myci/gitops/commits?path=environments/prod/a.yaml&per_page=1': [{ sha: 'before' }],
     });
-    expect(await record(api, promotion)).toEqual({ changed: false, commit: 'before' });
+    expect(await record(api, tested)).toEqual({ changed: false, commit: 'before' });
     expect(puts).toEqual([]);
   });
 });
