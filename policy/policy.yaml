@@ -1,0 +1,4 @@
+# Limits for every app.
+maxChecks: 10
+defaultTimeoutMinutes: 10
+maxTimeoutMinutes: 30

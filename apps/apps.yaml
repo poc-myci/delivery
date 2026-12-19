@@ -1,0 +1,30 @@
+# Which apps exist, and what each one may do. App teams cannot change this from their own repo.
+#
+# - repositoryId identifies the app. A name can pass to another repo, but an ID cannot.
+#   Find it with: gh api repos/OWNER/NAME --jq .id
+# - path is the app's directory in its repo. It defaults to the root.
+# - environments follow the order dev, staging, prod. An app may stop early.
+# - approvers decide about staging and prod.
+apps:
+  - app: sample-app
+    repo: poc-myci/sample-app
+    repositoryId: 1503183205
+    image: ghcr.io/poc-myci/sample-app
+    environments: [dev, staging, prod]
+    approvers: [lukewpc]
+
+  - app: hostile-app
+    repo: poc-myci/hostile-app
+    repositoryId: 1503183257
+    image: ghcr.io/poc-myci/hostile-app
+    environments: [dev, staging, prod]
+    approvers: [lukewpc]
+
+  # A small app in this repo, so that CI can run the real workflow. It is never released.
+  - app: self-test
+    repo: poc-myci/delivery
+    repositoryId: 1503183115
+    path: test/app
+    image: ghcr.io/poc-myci/self-test
+    environments: []
+    approvers: []

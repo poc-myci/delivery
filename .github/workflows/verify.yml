@@ -1,0 +1,94 @@
+# Checks, builds, scans and smoke-tests an app. It runs app code, so no job here may get a
+# credential that can push, sign or deploy.
+name: verify
+on:
+  workflow_call:
+    outputs:
+      digest: { description: "The scanned image's digest", value: "${{ jobs.scan.outputs.digest }}" }
+      environments: { description: "The app's environments, as a JSON list", value: "${{ jobs.plan.outputs.environments }}" }
+      image: { description: "The image's name, without a tag", value: "${{ jobs.plan.outputs.image }}" }
+
+permissions: { contents: read }
+cache-mode: none # other workflows in the app's repo could have filled the cache
+
+jobs:
+  plan: # platform code: reads delivery.yaml as data
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      checks: ${{ steps.plan.outputs.checks }}
+      environments: ${{ steps.plan.outputs.environments }}
+      image: ${{ steps.plan.outputs.image }}
+      path: ${{ steps.plan.outputs.path }}
+      smoke: ${{ steps.plan.outputs.smoke }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: plan
+        uses: $/actions/plan
+
+  checks: # app code
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ${{ fromJSON(needs.plan.outputs.checks) }}
+    name: check / ${{ matrix.check.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.check.timeoutMinutes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Run
+        env: # as data, so that a manifest cannot add shell to this step
+          APP_PATH: ${{ needs.plan.outputs.path }}
+          IMAGE: ${{ matrix.check.image }}
+          RUN: ${{ matrix.check.run }}
+        run: docker run --rm --volume "$PWD/$APP_PATH:/src" --workdir /src "$IMAGE" sh -c "$RUN"
+
+  build: # app code: a Dockerfile can run anything
+    needs: [plan, checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ needs.plan.outputs.path }}
+          pull: true
+          provenance: false # the job that publishes the image signs it
+          outputs: type=oci,dest=${{ runner.temp }}/image.tar
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}/image.tar
+          compression-level: 0 # its layers are compressed already
+          retention-days: 1
+
+  scan: # platform code: everything later uses the digest that this job reports
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.scan.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: image }
+      - id: scan
+        uses: $/actions/scan
+        with: { image-file: image.tar }
+
+  smoke: # app code: starts the image
+    needs: [plan, scan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: image }
+      - uses: $/actions/smoke
+        with:
+          image-file: image.tar
+          port: ${{ fromJSON(needs.plan.outputs.smoke).port }}
+          path: ${{ fromJSON(needs.plan.outputs.smoke).path }}

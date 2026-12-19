@@ -11,14 +11,36 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 | [`sample-app`](https://github.com/poc-myci/sample-app) | An ordinary app |
 | [`hostile-app`](https://github.com/poc-myci/hostile-app) | An app that tries to get around the platform. Every attempt should fail |
 
-## Planned layout
+## Layout
 
 | Path | Contents |
 | --- | --- |
-| `apps/` | Which apps exist, with their repo, image, environments and approvers |
-| `policy/` | Limits, severity rules and waivers |
-| `actions/` | `plan`, `scan`, `smoke`, `guard` and `handoff` |
-| `.github/workflows/` | `verify.yml` and `release.yml` |
-| `cluster/` | Admission policy for the test cluster |
+| `apps/apps.yaml` | Which apps exist, with their repo, image, environments and approvers |
+| `policy/policy.yaml` | Limits for every app |
+| `src/` | The planner: turns an app's `delivery.yaml` and the policy into a list of jobs |
+| `actions/` | `plan` (built from `src/`), `scan` and `smoke` |
+| `.github/workflows/verify.yml` | Checks, builds, scans and smoke-tests an app. Holds no credential that can push, sign or deploy |
+| `.github/workflows/ci.yml` | Tests the platform, and runs `verify.yml` with the small app in `test/app` |
 
-App repos call the workflows on the branch `stable`. Changes land on `main` first.
+Still to come: `release.yml`, the actions `guard` and `handoff`, and the cluster's admission policy. App repos will call the workflows on the branch `stable`. Changes land on `main` first.
+
+## What an app team writes
+
+```yaml
+# delivery.yaml
+checks:
+  - name: unit-tests
+    image: node:22
+    run: node --test
+    timeoutMinutes: 5 # optional
+smoke: { port: 8080, path: /health }
+```
+
+## Develop
+
+```sh
+npm ci
+npm run check # typecheck, build and test
+```
+
+Commit `actions/plan/dist` together with changes to `src/`. GitHub runs the built file, and CI fails when it is out of date.

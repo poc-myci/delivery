@@ -1,0 +1,32 @@
+name: smoke
+description: Starts the built image and waits until its health path answers
+inputs:
+  image-file: { description: "The image, as an OCI archive", required: true }
+  port: { description: The port that the app listens on, required: true }
+  path: { description: The path that answers when the app is healthy, required: true }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        IMAGE_FILE: ${{ inputs.image-file }}
+        PORT: ${{ inputs.port }}
+        HEALTH_PATH: ${{ inputs.path }}
+      run: |
+        skopeo copy --quiet "oci-archive:$IMAGE_FILE" docker-daemon:smoke:test
+        docker run --detach --name smoke --publish "127.0.0.1::$PORT" smoke:test
+        address=$(docker port smoke "$PORT" || true)
+        for attempt in $(seq 30); do
+          if [ -n "$address" ] && curl --fail --silent --output /dev/null --max-time 2 "http://$address$HEALTH_PATH"; then
+            echo "$HEALTH_PATH answered"
+            exit 0
+          fi
+          sleep 1
+        done
+        # The app controls its log, so GitHub must not read commands in it.
+        stop=$(openssl rand -hex 16)
+        echo "::stop-commands::$stop"
+        docker logs smoke 2>&1 | tail -n 100
+        echo "::$stop::"
+        echo "::error title=Smoke test::The app did not answer on port $PORT at $HEALTH_PATH within 30 tries. The log of this step shows its output."
+        exit 1
