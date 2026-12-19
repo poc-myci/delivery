@@ -92,3 +92,17 @@ jobs:
           image-file: image.tar
           port: ${{ fromJSON(needs.plan.outputs.smoke).port }}
           path: ${{ fromJSON(needs.plan.outputs.smoke).path }}
+
+  passed: # the one check that branch rules require. GitHub counts a skipped job as passed, so this one always runs
+    needs: [plan, checks, build, scan, smoke]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail unless every job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success")' > /dev/null || { echo "::error title=Verify::Not every job succeeded."; exit 1; }
