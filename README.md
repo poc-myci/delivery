@@ -8,6 +8,7 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 | --- | --- |
 | `delivery` | The platform: app registry, policy, planner, actions, workflows and cluster policy |
 | [`gitops`](https://github.com/poc-myci/gitops) | What should run in each environment. The cluster reads it |
+| [`github-config`](https://github.com/poc-myci/github-config) | The rules, environments and platform repos on GitHub, in Terraform |
 | [`sample-app`](https://github.com/poc-myci/sample-app) | An ordinary app |
 | [`hostile-app`](https://github.com/poc-myci/hostile-app) | An app that tries to get around the platform. Every attempt should fail |
 
@@ -25,13 +26,13 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 
 `cluster/setup.sh ENVIRONMENT APP...` makes a cluster admit only what the platform released and promoted to that environment. `cluster/test.sh` then tries good and bad images, and the workflow `cluster` runs both in a temporary cluster.
 
-App repos call the workflows on the branch `stable`. Changes land on `main` first. `stable` accepts only commits that passed CI:
+App repos call the workflows on the branch `stable`. Changes land on `main` first, through a pull request. `stable` accepts only commits that passed CI:
 
 ```sh
 git push origin main:stable
 ```
 
-The rules and environments on GitHub are set by hand for now. [`docs/terraform-plan.md`](docs/terraform-plan.md) is the plan to manage them with Terraform.
+The rules and environments on GitHub are managed with Terraform, in [`github-config`](https://github.com/poc-myci/github-config). [`docs/terraform-plan.md`](docs/terraform-plan.md) says what is done and what is left.
 
 ## What an app team writes
 
