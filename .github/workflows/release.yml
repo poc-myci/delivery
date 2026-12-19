@@ -59,6 +59,7 @@ jobs:
           environments: ${{ needs.verify.outputs.environments }}
           image: ${{ needs.verify.outputs.image }}
           digest: ${{ needs.verify.outputs.digest }}
+          deploy: ${{ needs.verify.outputs.deploy }}
 
   approve-staging:
     needs: [verify, handoff-dev]
@@ -82,6 +83,7 @@ jobs:
           environments: ${{ needs.verify.outputs.environments }}
           image: ${{ needs.verify.outputs.image }}
           digest: ${{ needs.verify.outputs.digest }}
+          deploy: ${{ needs.verify.outputs.deploy }}
 
   approve-prod:
     needs: [verify, handoff-staging]
@@ -105,3 +107,4 @@ jobs:
           environments: ${{ needs.verify.outputs.environments }}
           image: ${{ needs.verify.outputs.image }}
           digest: ${{ needs.verify.outputs.digest }}
+          deploy: ${{ needs.verify.outputs.deploy }}

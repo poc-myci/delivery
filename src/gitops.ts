@@ -1,4 +1,4 @@
-import { parse, stringify } from 'yaml';
+import { parseAllDocuments, stringify } from 'yaml';
 import type { GitHub } from './github.ts';
 import type { Promotion } from './promotion.ts';
 
@@ -19,28 +19,63 @@ const read = (api: GitHub, app: string, environment: string): Promise<File | und
 export async function currentCommit(api: GitHub, app: string, environment: string): Promise<string | undefined> {
   const file = await read(api, app, environment);
   if (!file) return undefined;
-  const commit: unknown = parse(Buffer.from(file.content, 'base64').toString())?.metadata?.annotations?.[COMMIT];
+  const documents = parseAllDocuments(Buffer.from(file.content, 'base64').toString()).map((document) => document.toJS());
+  const commit: unknown = documents.find((document) => document?.kind === 'Deployment')?.metadata?.annotations?.[COMMIT];
   if (typeof commit !== 'string' || !/^[0-9a-f]{40}$/.test(commit)) throw new Error(`${pathOf(app, environment)} does not say which commit it runs`);
   return commit;
 }
 
-export function manifest({ app, environment, image, digest, commit, run }: Promotion): string {
+export function manifest({ app, environment, image, digest, deploy, commit, run }: Promotion): string {
+  const namespace = `${app}-${environment}`;
   const labels = { app };
-  return `# Written by the delivery platform. To roll back, revert a commit.\n${stringify({
-    apiVersion: 'apps/v1',
-    kind: 'Deployment',
-    metadata: { name: app, namespace: `${app}-${environment}`, labels, annotations: { [COMMIT]: commit, 'delivery/run': run } },
-    spec: {
-      selector: { matchLabels: labels },
-      template: {
-        metadata: { labels },
-        spec: {
-          automountServiceAccountToken: false,
-          containers: [{ name: 'app', image: `${image}@${digest}`, securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ['ALL'] } } }],
+  const container = { name: 'app', image: `${image}@${digest}`, securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ['ALL'] } } };
+  const documents: object[] = [
+    {
+      apiVersion: 'apps/v1',
+      kind: 'Deployment',
+      metadata: { name: app, namespace, labels, annotations: { [COMMIT]: commit, 'delivery/run': run } },
+      spec: {
+        selector: { matchLabels: labels },
+        template: {
+          metadata: { labels },
+          spec: {
+            automountServiceAccountToken: false,
+            // Without it, Argo CD would call an app healthy that runs but does not answer.
+            containers: [{ ...container, readinessProbe: { httpGet: { port: deploy.port, path: deploy.path } } }],
+          },
         },
       },
     },
-  })}`;
+    { apiVersion: 'v1', kind: 'Service', metadata: { name: app, namespace, labels }, spec: { selector: labels, ports: [{ port: deploy.port }] } },
+  ];
+  if (deploy.postDeploy) {
+    const { run: script, timeoutMinutes } = deploy.postDeploy;
+    documents.push({
+      apiVersion: 'batch/v1',
+      kind: 'Job',
+      metadata: {
+        name: `${app}-post-deploy`,
+        namespace,
+        // Argo CD runs it once the app is healthy, and the deploy fails when it fails.
+        annotations: { 'argocd.argoproj.io/hook': 'PostSync', 'argocd.argoproj.io/hook-delete-policy': 'BeforeHookCreation' },
+      },
+      spec: {
+        backoffLimit: 0,
+        template: {
+          // Its own labels, so that the Service sends it no traffic.
+          metadata: { labels: { 'delivery/post-deploy': app } },
+          spec: {
+            automountServiceAccountToken: false,
+            restartPolicy: 'Never',
+            activeDeadlineSeconds: timeoutMinutes * 60,
+            containers: [{ ...container, command: ['sh', '-c', script], env: [{ name: 'APP_URL', value: `http://${app}:${deploy.port}` }] }],
+          },
+        },
+      },
+    });
+  }
+  // Without aliases, which make a file that people review hard to read.
+  return `# Written by the delivery platform. To roll back, revert a commit.\n${documents.map((document) => stringify(document, { aliasDuplicateObjects: false })).join('---\n')}`;
 }
 
 /** GitHub refuses the write when the file has changed since it was read. */

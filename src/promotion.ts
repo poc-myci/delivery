@@ -1,5 +1,6 @@
 import { approversOf, authorsOf, type Commit, type MergedPull, type Review } from './approval.ts';
 import type { GitHub } from './github.ts';
+import type { Deploy } from './plan.ts';
 import type { App } from './registry.ts';
 import { InputError } from './schema.ts';
 
@@ -10,6 +11,7 @@ export interface Promotion {
   environment: string;
   image: string;
   digest: string;
+  deploy: Deploy;
   commit: string;
   authors: string[];
   /** Empty for an environment that needs no approval. */
@@ -22,6 +24,7 @@ export interface Request {
   environment: string;
   image: string;
   digest: string;
+  deploy: Deploy;
   commit: string;
   runId: string;
   runUrl: string;
@@ -77,7 +80,7 @@ async function pushedTo(api: GitHub, repo: string, number: number): Promise<Comm
 
 /** Decides whether an image may go to an environment. Throws when it may not. */
 export async function promote(api: GitHub, request: Request): Promise<Promotion> {
-  const { app, environment, image, digest, commit, runId, runUrl } = request;
+  const { app, environment, image, digest, deploy, commit, runId, runUrl } = request;
   if (!(app.environments as string[]).includes(environment)) throw new InputError(`${app.app} has no environment ${environment}.`);
   if (image !== app.image) throw new InputError(`${image} is not the image of ${app.app}.`);
   if (!/^sha256:[0-9a-f]{64}$/.test(digest)) throw new InputError('The digest is not valid.');
@@ -103,5 +106,5 @@ export async function promote(api: GitHub, request: Request): Promise<Promotion>
   const approvers = PROTECTED.includes(environment)
     ? approversOf(environment, app.approvers, authors, await api.get<Review[]>(`/repos/${app.repo}/actions/runs/${runId}/approvals`))
     : [];
-  return { app: app.app, environment, image, digest, commit, authors, approvers, run: runUrl };
+  return { app: app.app, environment, image, digest, deploy, commit, authors, approvers, run: runUrl };
 }

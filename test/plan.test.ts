@@ -23,7 +23,14 @@ it('plans the checks of the manifest, with what the platform decided', () => {
     environments: ['dev', 'staging'],
     checks: [{ name: 'unit', image: 'node:22', run: 'npm test', timeoutMinutes: 10 }],
     smoke: { port: 8080, path: '/health' },
+    deploy: { port: 8080, path: '/health' },
   });
+});
+
+it('plans the tests after a deploy, with a limit on their time', () => {
+  const [app] = registry(entry({}));
+  const planned = plan(app!, parseManifest(`${manifest(`[${unit}]`)}\npostDeploy: { run: npm run orders }`, policy), policy);
+  expect(planned.deploy.postDeploy).toEqual({ run: 'npm run orders', timeoutMinutes: 10 });
 });
 
 describe('a manifest is refused', () => {
@@ -33,6 +40,7 @@ describe('a manifest is refused', () => {
     ['with the same name twice', manifest(`[${unit}, ${unit}]`), 'duplicate name "unit"'],
     ['with a timeout that is too long', manifest('[{name: a, image: i, run: r, timeoutMinutes: 31}]'), 'at most 30 minutes'],
     ['with an option for Docker as the image', manifest('[{name: a, image: --privileged, run: r}]'), 'image name'],
+    ['with tests after a deploy that take too long', `${manifest(`[${unit}]`)}\npostDeploy: { run: r, timeoutMinutes: 31 }`, 'at most 30 minutes'],
     ['with a smoke path that leaves the app', manifest(`[${unit}]`, '{ port: 8080, path: "@evil.example/" }'), 'must start with'],
     ['with something that the platform decides', `${manifest(`[${unit}]`)}\nenvironments: [prod]`, 'environments'],
     ['that is not YAML', 'checks: [', 'not valid YAML'],

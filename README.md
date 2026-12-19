@@ -58,6 +58,9 @@ checks:
     run: node --test
     timeoutMinutes: 5 # optional
 smoke: { port: 8080, path: /health }
+postDeploy: # optional. Runs in the cluster after each deploy, from the app's own image
+  run: node smoke/orders.js # APP_URL is the app's address
+  timeoutMinutes: 5 # optional
 ```
 
 ## Add an app

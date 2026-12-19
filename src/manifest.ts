@@ -15,6 +15,12 @@ const Smoke = z.strictObject({
   path: z.string().regex(/^\/[\w.\-/]*$/, 'must start with "/" and contain only letters, digits and . _ - /').max(200),
 });
 
+/** Runs in the cluster after every deploy, from the app's own image. */
+const PostDeploy = z.strictObject({
+  run: z.string().trim().min(1).max(10_000),
+  timeoutMinutes: z.number().int().positive().optional(),
+});
+
 /**
  * What an app team may write in delivery.yaml. The objects are strict: something that the
  * platform does not support, or decides itself, is an error. Ignoring it would mislead.
@@ -22,14 +28,18 @@ const Smoke = z.strictObject({
 const Manifest = z.strictObject({
   checks: z.array(Check).min(1),
   smoke: Smoke,
+  postDeploy: PostDeploy.optional(),
 });
 
 export type Manifest = z.infer<typeof Manifest>;
 
 export function parseManifest(yaml: string, policy: Policy): Manifest {
-  const schema = Manifest.superRefine(({ checks }, ctx) => {
+  const schema = Manifest.superRefine(({ checks, postDeploy }, ctx) => {
     if (checks.length > policy.maxChecks) {
       ctx.addIssue({ code: 'custom', path: ['checks'], message: `at most ${policy.maxChecks} checks are allowed` });
+    }
+    if ((postDeploy?.timeoutMinutes ?? 0) > policy.maxTimeoutMinutes) {
+      ctx.addIssue({ code: 'custom', path: ['postDeploy', 'timeoutMinutes'], message: `at most ${policy.maxTimeoutMinutes} minutes are allowed` });
     }
     const seen = new Set<string>();
     checks.forEach(({ name, timeoutMinutes = 0 }, i) => {

@@ -3,6 +3,7 @@ description: Turns the app's delivery.yaml and the platform's policy into a list
 outputs:
   checks: { description: "The app's checks, as a JSON list" }
   smoke: { description: "The smoke test, as JSON: port and path" }
+  deploy: { description: "What the GitOps repo has to know about the app, as JSON" }
   environments: { description: "The app's environments in promotion order, as a JSON list" }
   image: { description: "The image's name, without a tag" }
   path: { description: "The app's directory in its repo" }

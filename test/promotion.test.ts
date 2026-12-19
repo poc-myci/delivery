@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseAllDocuments } from 'yaml';
 import type { GitHub } from '../src/github.ts';
 import { currentCommit, manifest, record } from '../src/gitops.ts';
 import { promote, type Request } from '../src/promotion.ts';
@@ -9,6 +10,7 @@ const request: Request = {
   environment: 'prod',
   image: 'ghcr.io/org/a',
   digest: `sha256:${'d'.repeat(64)}`,
+  deploy: { port: 8080, path: '/health' },
   commit: sha('2'),
   runId: '7',
   runUrl: 'https://run',
@@ -110,7 +112,7 @@ describe('a promotion', () => {
 });
 
 describe('the GitOps repo', () => {
-  const promotion = { app: 'a', environment: 'prod', image: 'i', digest: 'sha256:d', commit: sha('2'), authors: [], approvers: ['ana'], run: 'https://run' };
+  const promotion = { app: 'a', environment: 'prod', image: 'i', digest: 'sha256:d', deploy: { port: 8080, path: '/health' }, commit: sha('2'), authors: [], approvers: ['ana'], run: 'https://run' };
   const path = '/repos/poc-myci/gitops/contents/environments/prod/a.yaml';
   const file = (content: string) => ({ content: Buffer.from(content).toString('base64'), sha: 'old' });
 
@@ -118,6 +120,16 @@ describe('the GitOps repo', () => {
     expect(await currentCommit(fake({ [path]: file(manifest(promotion)) }).api, 'a', 'prod')).toBe(sha('2'));
     expect(await currentCommit(fake({}).api, 'a', 'prod')).toBeUndefined();
     await expect(currentCommit(fake({ [path]: file('{}') }).api, 'a', 'prod')).rejects.toThrow('which commit');
+  });
+
+  it('runs the tests after a deploy from the same image, and gives them an end', () => {
+    const documents = (promotion_: Parameters<typeof manifest>[0]) => parseAllDocuments(manifest(promotion_)).map((document) => document.toJS());
+    expect(documents(promotion).map(({ kind }) => kind)).toEqual(['Deployment', 'Service']);
+    const [deployment, , job] = documents({ ...promotion, deploy: { ...promotion.deploy, postDeploy: { run: 'test "$APP_URL"', timeoutMinutes: 2 } } });
+    const pod = job.spec.template;
+    expect(pod.spec.containers[0]).toMatchObject({ image: deployment.spec.template.spec.containers[0].image, command: ['sh', '-c', 'test "$APP_URL"'] });
+    expect(pod.spec).toMatchObject({ restartPolicy: 'Never', activeDeadlineSeconds: 120 });
+    expect(pod.metadata.labels).not.toHaveProperty('app');
   });
 
   it('gets a commit that replaces only the version that was read', async () => {
