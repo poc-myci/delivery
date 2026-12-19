@@ -1,6 +1,6 @@
 # Plan: move the cluster side out of `delivery`
 
-**Status (19 December 2026):** part 1 is done, except that no app has been released since the move. The cluster side is in [`clusters`](https://github.com/poc-myci/clusters). Part 2 changes the design, and needs its own yes.
+**Status (19 December 2026):** part 1 is done, and all three apps have been released since. The cluster side is in [`clusters`](https://github.com/poc-myci/clusters). Part 2 changes the design, and needs its own yes.
 
 ## Why
 
