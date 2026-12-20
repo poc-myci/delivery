@@ -15,7 +15,7 @@ const promotion = {
   environment: 'prod',
   image: 'ghcr.io/poc-myci/a',
   digest: `sha256:${'d'.repeat(64)}`,
-  deploy: { port: 8080, path: '/', replicas: 2, resources: { cpu: '100m', memory: '128Mi' }, env: { A: 'yes', B: 'a "b" <c> {{ .Values.app }}' } },
+  deploy: { port: 8080, path: '/', access: { public: true, callers: ['b', 'c'] }, replicas: 2, resources: { cpu: '100m', memory: '128Mi' }, env: { A: 'yes', B: 'a "b" <c> {{ .Values.app }}' } },
   commit: 'c'.repeat(40),
   branch: 'feature/"a" #b',
   startedBy: 'ana',
@@ -50,6 +50,17 @@ describe.skipIf(!CLUSTERS)('the chart accepts a record', () => {
     expect(template.metadata.annotations['delivery/promotion']).toBe(envelope);
     expect(template.spec.containers[0].env).toEqual([{ name: 'A', value: 'yes' }, { name: 'B', value: 'a "b" <c> {{ .Values.app }}' }]);
     expect(template.spec.containers[0].resources).toEqual({ requests: { cpu: '100m', memory: '128Mi' }, limits: { memory: '128Mi' } });
+  });
+
+  it('with its callers as they were signed', () => {
+    const list = (access: typeof promotion.deploy.access) => {
+      const made = render(recordOf({ ...promotion, deploy: { ...promotion.deploy, access } }, false, envelope));
+      const policy = made.find(({ kind, metadata }) => kind === 'AuthorizationPolicy' && metadata.name === 'callers');
+      return { signed: made.find(({ kind }) => kind === 'ReplicaSet').spec.template.metadata.annotations['delivery/callers'], open: policy?.spec.rules[0].from[0].source.principals };
+    };
+    const callers = ['prod.poc-myci/ns/ingress/sa/ingress-istio', 'prod.poc-myci/ns/b-prod/sa/b', 'prod.poc-myci/ns/c-prod/sa/c'];
+    expect(list(promotion.deploy.access)).toEqual({ signed: callers.join(','), open: callers });
+    expect(list({ public: false, callers: [] })).toEqual({ signed: '', open: undefined });
   });
 
   it.each(['0'.repeat(40), `1e${'2'.repeat(38)}`, '1'.repeat(40)])('of the commit %s', (commit) => {

@@ -27208,7 +27208,7 @@ function github(token, api, request = fetch, pauseMs = 1e3) {
 // src/gitops.ts
 var import_yaml2 = __toESM(require_dist(), 1);
 var GITOPS_REPO = "poc-myci/gitops";
-var VERSION = 2;
+var VERSION = 3;
 var pathOf = (app, environment) => `releases/${environment}/${app}.yaml`;
 var read = (api, app, environment) => api.find(`/repos/${GITOPS_REPO}/contents/${pathOf(app, environment)}`);
 var textOf = (file2) => Buffer.from(file2.content, "base64").toString();

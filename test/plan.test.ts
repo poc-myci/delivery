@@ -16,30 +16,39 @@ const registry = (...apps: object[]) => parseRegistry(JSON.stringify({ apps }));
 
 it('plans the checks of the manifest, with what the platform decided', () => {
   const [app] = registry(entry({}));
-  expect(plan(app!, parseManifest(manifest(`[${unit}]`), policy), policy)).toEqual({
+  expect(plan(app!, parseManifest(manifest(`[${unit}]`), policy), policy, [app!])).toEqual({
     app: 'a',
     image: 'ghcr.io/org/a',
     path: '.',
     environments: ['dev', 'staging'],
     checks: [{ name: 'unit', image: 'node:22', run: 'npm test', timeoutMinutes: 10 }],
     smoke: { port: 8080, path: '/health', env: {} },
-    deploy: { port: 8080, path: '/health', runtime: {} },
+    deploy: { port: 8080, path: '/health', access: { public: false, callers: [] }, runtime: {} },
   });
 });
 
 it('plans the tests after a deploy, with a limit on their time', () => {
   const [app] = registry(entry({}));
-  const planned = plan(app!, parseManifest(`${manifest(`[${unit}]`)}\npostDeploy: { run: npm run orders }`, policy), policy);
+  const planned = plan(app!, parseManifest(`${manifest(`[${unit}]`)}\npostDeploy: { run: npm run orders }`, policy), policy, [app!]);
   expect(planned.deploy.postDeploy).toEqual({ run: 'npm run orders', timeoutMinutes: 10 });
 });
 
 it('plans the settings of each environment', () => {
   const [app] = registry(entry({}));
   const runtime = '{ replicas: { prod: 3 }, resources: { cpu: 100m, memory: 128Mi }, env: { all: { A: a, B: "1" }, prod: { B: "2" } } }';
-  const { deploy, smoke } = plan(app!, parseManifest(`${manifest(`[${unit}]`)}\nruntime: ${runtime}`, policy), policy);
-  expect(settingsOf(deploy, 'dev', {})).toEqual({ port: 8080, path: '/health', replicas: 1, resources: { cpu: '100m', memory: '128Mi' }, env: { A: 'a', B: '1' } });
+  const { deploy, smoke } = plan(app!, parseManifest(`${manifest(`[${unit}]`)}\nruntime: ${runtime}`, policy), policy, [app!]);
+  expect(settingsOf(deploy, 'dev', {})).toEqual({ port: 8080, path: '/health', access: { public: false, callers: [] }, replicas: 1, resources: { cpu: '100m', memory: '128Mi' }, env: { A: 'a', B: '1' } });
   expect(settingsOf(deploy, 'prod', {})).toMatchObject({ replicas: 3, env: { A: 'a', B: '2' } });
   expect(smoke.env).toEqual({ A: 'a', B: '1' });
+});
+
+it('plans who may call the app, in a fixed order', () => {
+  const [app] = registry(entry({}));
+  const planned = (access: string) => plan(app!, parseManifest(`${manifest(`[${unit}]`)}\naccess: ${access}`, policy), policy, [app!, { ...app!, app: 'b' }, { ...app!, app: 'c' }]).deploy.access;
+  expect(planned('{ public: true, callers: [c, b, c] }')).toEqual({ public: true, callers: ['b', 'c'] });
+  expect(planned('{ callers: [b] }')).toEqual({ public: false, callers: ['b'] });
+  expect(() => planned('{ callers: [b, nobody] }')).toThrow('lets nobody call this app, but no app has that name');
+  expect(() => planned('{ callers: ["*"] }')).toThrow('access');
 });
 
 describe('a manifest is refused', () => {

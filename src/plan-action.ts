@@ -37,13 +37,15 @@ const summary = ({ app, checks, environments, deploy }: Plan, waivers: string[])
   const { replicas, env } = deploy.runtime;
   return `${name}: ${replicas?.[name] ?? 1} × with ${Object.keys({ ...env?.all, ...env?.[name] }).join(', ') || 'no variables'}`;
 }).join('<br>') || 'none'} |
+| Who may call it | ${[...(deploy.access.public ? ['users, through the ingress gateway'] : []), ...deploy.access.callers].join(', ') || 'nobody but its own tests'} |
 | After each deploy | ${deploy.postDeploy ? 'post-deployment tests' : 'nothing'} |
 `;
 
 await runAction('Plan', () => {
   const policy = parsePolicy(platformFile('policy/policy.yaml'));
-  const app = findApp(registry(), Number(env('GITHUB_REPOSITORY_ID')));
-  const result = plan(app, parseManifest(readManifest(env('GITHUB_WORKSPACE'), app.path), policy), policy);
+  const apps = registry();
+  const app = findApp(apps, Number(env('GITHUB_REPOSITORY_ID')));
+  const result = plan(app, parseManifest(readManifest(env('GITHUB_WORKSPACE'), app.path), policy), policy, apps);
   const waivers = activeWaivers(app, policy, new Date().toISOString().slice(0, 10));
   const { checks, smoke, deploy, environments, image, path } = result;
   setOutputs({ checks: JSON.stringify(checks), smoke: JSON.stringify(smoke), deploy: JSON.stringify(deploy), environments: JSON.stringify(environments), image, path, waivers: waivers.join(' ') });

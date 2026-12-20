@@ -2,11 +2,14 @@ import { fillIn } from './infra.ts';
 import type { Manifest } from './manifest.ts';
 import type { Policy } from './policy.ts';
 import type { App } from './registry.ts';
+import { InputError } from './schema.ts';
 
 interface Basics {
   port: number;
   path: string;
   postDeploy?: { run: string; timeoutMinutes: number };
+  /** public: users reach it through the ingress gateway. callers: the names of other apps. */
+  access: { public: boolean; callers: string[] };
 }
 
 /** What the GitOps repo has to know about an app, next to its image, for all its environments. */
@@ -39,7 +42,10 @@ export interface Plan {
 }
 
 /** What the workflows will do for an app. Pure: the same inputs always give the same plan. */
-export function plan({ app, image, path, environments }: App, { checks, smoke, postDeploy, runtime = {} }: Manifest, policy: Policy): Plan {
+export function plan({ app, image, path, environments }: App, { checks, smoke, postDeploy, access = {}, runtime = {} }: Manifest, policy: Policy, apps: App[]): Plan {
+  const callers = [...new Set(access.callers)].sort();
+  const unknown = callers.filter((name) => !apps.some((other) => other.app === name));
+  if (unknown.length) throw new InputError(`delivery.yaml lets ${unknown.join(', ')} call this app, but no app has that name in apps/apps.yaml.`);
   return {
     app,
     image,
@@ -47,6 +53,6 @@ export function plan({ app, image, path, environments }: App, { checks, smoke, p
     environments,
     checks: checks.map((check) => ({ timeoutMinutes: policy.defaultTimeoutMinutes, ...check })),
     smoke: { ...smoke, env: runtime.env?.all ?? {} }, // it runs in no environment
-    deploy: { ...smoke, runtime, ...(postDeploy && { postDeploy: { timeoutMinutes: policy.defaultTimeoutMinutes, ...postDeploy } }) },
+    deploy: { ...smoke, access: { public: access.public ?? false, callers }, runtime, ...(postDeploy && { postDeploy: { timeoutMinutes: policy.defaultTimeoutMinutes, ...postDeploy } }) },
   };
 }

@@ -27210,10 +27210,15 @@ var Runtime = external_exports.strictObject({
   resources: external_exports.strictObject({ cpu: amount("m"), memory: amount("Mi") }).optional(),
   env: external_exports.strictObject({ all: Variables.optional(), ...perEnvironment(Variables) }).optional()
 });
+var Access = external_exports.strictObject({
+  public: external_exports.boolean().optional(),
+  callers: external_exports.array(Name).max(50).optional()
+});
 var Manifest = external_exports.strictObject({
   checks: external_exports.array(Check).min(1),
   smoke: Smoke,
   postDeploy: PostDeploy.optional(),
+  access: Access.optional(),
   runtime: Runtime.optional()
 });
 function parseManifest(yaml, policy) {
@@ -27251,7 +27256,10 @@ var ACCOUNT = "035262716141";
 var STATE_BUCKET = `poc-myci-app-state-${ACCOUNT}`;
 
 // src/plan.ts
-function plan({ app, image, path, environments }, { checks, smoke, postDeploy, runtime = {} }, policy) {
+function plan({ app, image, path, environments }, { checks, smoke, postDeploy, access = {}, runtime = {} }, policy, apps) {
+  const callers = [...new Set(access.callers)].sort();
+  const unknown2 = callers.filter((name) => !apps.some((other) => other.app === name));
+  if (unknown2.length) throw new InputError(`delivery.yaml lets ${unknown2.join(", ")} call this app, but no app has that name in apps/apps.yaml.`);
   return {
     app,
     image,
@@ -27260,7 +27268,7 @@ function plan({ app, image, path, environments }, { checks, smoke, postDeploy, r
     checks: checks.map((check2) => ({ timeoutMinutes: policy.defaultTimeoutMinutes, ...check2 })),
     smoke: { ...smoke, env: runtime.env?.all ?? {} },
     // it runs in no environment
-    deploy: { ...smoke, runtime, ...postDeploy && { postDeploy: { timeoutMinutes: policy.defaultTimeoutMinutes, ...postDeploy } } }
+    deploy: { ...smoke, access: { public: access.public ?? false, callers }, runtime, ...postDeploy && { postDeploy: { timeoutMinutes: policy.defaultTimeoutMinutes, ...postDeploy } } }
   };
 }
 
@@ -27312,12 +27320,14 @@ var summary = ({ app, checks, environments, deploy }, waivers) => `### Plan for 
   const { replicas, env: env2 } = deploy.runtime;
   return `${name}: ${replicas?.[name] ?? 1} \xD7 with ${Object.keys({ ...env2?.all, ...env2?.[name] }).join(", ") || "no variables"}`;
 }).join("<br>") || "none"} |
+| Who may call it | ${[...deploy.access.public ? ["users, through the ingress gateway"] : [], ...deploy.access.callers].join(", ") || "nobody but its own tests"} |
 | After each deploy | ${deploy.postDeploy ? "post-deployment tests" : "nothing"} |
 `;
 await runAction("Plan", () => {
   const policy = parsePolicy(platformFile("policy/policy.yaml"));
-  const app = findApp(registry2(), Number(env("GITHUB_REPOSITORY_ID")));
-  const result = plan(app, parseManifest(readManifest(env("GITHUB_WORKSPACE"), app.path), policy), policy);
+  const apps = registry2();
+  const app = findApp(apps, Number(env("GITHUB_REPOSITORY_ID")));
+  const result = plan(app, parseManifest(readManifest(env("GITHUB_WORKSPACE"), app.path), policy), policy, apps);
   const waivers = activeWaivers(app, policy, (/* @__PURE__ */ new Date()).toISOString().slice(0, 10));
   const { checks, smoke, deploy, environments, image, path } = result;
   setOutputs({ checks: JSON.stringify(checks), smoke: JSON.stringify(smoke), deploy: JSON.stringify(deploy), environments: JSON.stringify(environments), image, path, waivers: waivers.join(" ") });

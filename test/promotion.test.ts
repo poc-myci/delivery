@@ -12,7 +12,7 @@ const request: Request = {
   environment: 'prod',
   image: 'ghcr.io/org/a',
   digest: `sha256:${'d'.repeat(64)}`,
-  deploy: { port: 8080, path: '/health', runtime: { env: { all: { A: 'a' }, prod: { A: 'p ${terraform.arn}' }, dev: { A: 'd' } } } },
+  deploy: { port: 8080, path: '/health', access: { public: false, callers: ['b'] }, runtime: { env: { all: { A: 'a' }, prod: { A: 'p ${terraform.arn}' }, dev: { A: 'd' } } } },
   outputs: { arn: 'arn:x' },
   commit: sha('2'),
   branch: 'main',
@@ -57,7 +57,7 @@ const history = (overrides: Record<string, unknown> = {}) =>
 
 describe('a promotion', () => {
   it('has the settings of its own environment, so that the signature covers them', async () => {
-    expect((await promote(history(), request)).deploy).toEqual({ port: 8080, path: '/health', replicas: 1, env: { A: 'p arn:x' } });
+    expect((await promote(history(), request)).deploy).toEqual({ port: 8080, path: '/health', access: { public: false, callers: ['b'] }, replicas: 1, env: { A: 'p arn:x' } });
   });
 
   it('names the authors of every change since the current release, and who approved', async () => {
@@ -154,7 +154,7 @@ describe('a promotion', () => {
 });
 
 describe('the GitOps repo', () => {
-  const promotion = { app: 'a', environment: 'prod', image: 'i', digest: 'sha256:d', deploy: { port: 8080, path: '/health', replicas: 1, env: { A: 'yes' } }, commit: sha('2'), branch: 'main', startedBy: 'cat', authors: [], approvers: ['ana'], run: 'https://run' };
+  const promotion = { app: 'a', environment: 'prod', image: 'i', digest: 'sha256:d', deploy: { port: 8080, path: '/health', access: { public: false, callers: [] as string[] }, replicas: 1, env: { A: 'yes' } }, commit: sha('2'), branch: 'main', startedBy: 'cat', authors: [], approvers: ['ana'], run: 'https://run' };
   const path = '/repos/poc-myci/gitops/contents/releases/prod/a.yaml';
   const file = (content: string) => ({ content: Buffer.from(content).toString('base64'), sha: 'old' });
 
@@ -166,7 +166,7 @@ describe('the GitOps repo', () => {
 
   it('says what runs, and not how', () => {
     const postDeploy = { run: 'test "$APP_URL"', timeoutMinutes: 2 };
-    const record = { version: 2, app: 'a', environment: 'prod', image: 'i@sha256:d', commit: sha('2'), branch: 'main', startedBy: 'cat', run: 'https://run', port: 8080, path: '/health', first: false, replicas: 1, env: { A: 'yes' }, promotion: 'e' };
+    const record = { version: 3, app: 'a', environment: 'prod', image: 'i@sha256:d', commit: sha('2'), branch: 'main', startedBy: 'cat', run: 'https://run', port: 8080, path: '/health', first: false, access: { public: false, callers: [] }, replicas: 1, env: { A: 'yes' }, promotion: 'e' };
     expect(parse(recordOf(promotion, false, 'e'))).toEqual(record);
     expect(parse(recordOf({ ...promotion, deploy: { ...promotion.deploy, postDeploy } }, true, 'e'))).toEqual({ ...record, first: true, postDeploy });
   });
