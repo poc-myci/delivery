@@ -46,16 +46,16 @@ merge() {
 }
 check() { gh api "repos/$ORG/$1/commits/$2/check-runs" --jq '[.check_runs[] | select(.name == "verify / passed") | .conclusion][0] // "waiting"' || true; }
 
-# run_of REPO WORKFLOW COMMIT [BRANCH] - waits for the run that a push starts. Sets RUN
+# run_of REPO WORKFLOW COMMIT [BRANCH] [EVENT] - waits for the run that a push, or another event, starts. Sets RUN
 run_of() {
   RUN=
   local i
   for i in {1..60}; do
-    RUN=$(gh run list -R "$ORG/$1" --workflow "$2" --commit "$3" ${4:+--branch "$4"} --event push --json databaseId --jq '.[0].databaseId // empty' || true)
+    RUN=$(gh run list -R "$ORG/$1" --workflow "$2" --commit "$3" ${4:+--branch "$4"} --event "${5:-push}" --json databaseId --jq '.[0].databaseId // empty' || true)
     [ -z "$RUN" ] || return 0
     sleep 3
   done
-  fail "the merge did not start $2 in $1"
+  fail "nothing started $2 in $1"
 }
 
 # dispatch REPO WORKFLOW [OPTION...] - starts a workflow by hand. Sets RUN

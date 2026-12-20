@@ -26878,7 +26878,7 @@ function visit(schema, fnOrHandlers) {
     return h ? h(node2, rewritten) : node2;
   };
   const cache = /* @__PURE__ */ new Map();
-  function run(s) {
+  function run2(s) {
     const cached2 = cache.get(s);
     if (cached2 === RESOLVING) {
       return new $ZodLazy({
@@ -26904,21 +26904,21 @@ function visit(schema, fnOrHandlers) {
         let changed = false;
         const newShape = {};
         for (const k of keys) {
-          const mapped = run(oldShape[k]);
+          const mapped = run2(oldShape[k]);
           if (mapped !== oldShape[k])
             changed = true;
           newShape[k] = mapped;
         }
         let newCatchall = def.catchall;
         if (def.catchall) {
-          newCatchall = run(def.catchall);
+          newCatchall = run2(def.catchall);
           if (newCatchall !== def.catchall)
             changed = true;
         }
         return changed ? clone(s, { ...def, shape: newShape, catchall: newCatchall }) : s;
       }
       case "array": {
-        const mapped = run(def.element);
+        const mapped = run2(def.element);
         return mapped === def.element ? s : clone(s, { ...def, element: mapped });
       }
       case "tuple": {
@@ -26926,14 +26926,14 @@ function visit(schema, fnOrHandlers) {
         let changed = false;
         const newItems = [];
         for (const item of oldItems) {
-          const mapped = run(item);
+          const mapped = run2(item);
           if (mapped !== item)
             changed = true;
           newItems.push(mapped);
         }
         let newRest = def.rest;
         if (def.rest) {
-          newRest = run(def.rest);
+          newRest = run2(def.rest);
           if (newRest !== def.rest)
             changed = true;
         }
@@ -26941,12 +26941,12 @@ function visit(schema, fnOrHandlers) {
       }
       case "record":
       case "map": {
-        const newKey = run(def.keyType);
-        const newVal = run(def.valueType);
+        const newKey = run2(def.keyType);
+        const newVal = run2(def.valueType);
         return newKey === def.keyType && newVal === def.valueType ? s : clone(s, { ...def, keyType: newKey, valueType: newVal });
       }
       case "set": {
-        const newVal = run(def.valueType);
+        const newVal = run2(def.valueType);
         return newVal === def.valueType ? s : clone(s, { ...def, valueType: newVal });
       }
       case "union": {
@@ -26954,7 +26954,7 @@ function visit(schema, fnOrHandlers) {
         let changed = false;
         const newOptions = [];
         for (const opt of oldOptions) {
-          const mapped = run(opt);
+          const mapped = run2(opt);
           if (mapped !== opt)
             changed = true;
           newOptions.push(mapped);
@@ -26962,8 +26962,8 @@ function visit(schema, fnOrHandlers) {
         return changed ? clone(s, { ...def, options: newOptions }) : s;
       }
       case "intersection": {
-        const newLeft = run(def.left);
-        const newRight = run(def.right);
+        const newLeft = run2(def.left);
+        const newRight = run2(def.right);
         return newLeft === def.left && newRight === def.right ? s : clone(s, { ...def, left: newLeft, right: newRight });
       }
       case "optional":
@@ -26975,23 +26975,23 @@ function visit(schema, fnOrHandlers) {
       case "nonoptional":
       case "promise":
       case "success": {
-        const newInner = run(def.innerType);
+        const newInner = run2(def.innerType);
         return newInner === def.innerType ? s : clone(s, { ...def, innerType: newInner });
       }
       case "pipe": {
-        const newIn = run(def.in);
-        const newOut = run(def.out);
+        const newIn = run2(def.in);
+        const newOut = run2(def.out);
         return newIn === def.in && newOut === def.out ? s : clone(s, { ...def, in: newIn, out: newOut });
       }
       case "function": {
-        const newInput = run(def.input);
-        const newOutput = run(def.output);
+        const newInput = run2(def.input);
+        const newOutput = run2(def.output);
         return newInput === def.input && newOutput === def.output ? s : clone(s, { ...def, input: newInput, output: newOutput });
       }
       case "lazy": {
         const original = def.getter;
         const { _cachedInner, ...rest } = def;
-        return clone(s, { ...rest, getter: () => run(original()) });
+        return clone(s, { ...rest, getter: () => run2(original()) });
       }
       // A leaf by choice: `parts` are regex fragments, not data positions.
       case "template_literal":
@@ -27022,7 +27022,7 @@ function visit(schema, fnOrHandlers) {
       }
     }
   }
-  return run(schema);
+  return run2(schema);
 }
 
 // node_modules/zod/v4/classic/deep-partial.js
@@ -27168,10 +27168,20 @@ function loginOf(user, role, sha) {
   }
   return user.login;
 }
-function peopleOf(commits) {
+var BOTS = ["dependabot[bot]"];
+function requirePerson({ sha, author, committer }, openers) {
+  for (const account of [author, committer]) {
+    if (!account || account.type !== "Bot" && !account.login.endsWith("[bot]")) continue;
+    if (BOTS.includes(account.login) && openers.includes(account.login)) continue;
+    throw new InputError(`Commit ${sha} was made by ${account.login}, so nobody can tell which person wrote it. Make the change again under your own name.`);
+  }
+}
+function peopleOf(commits, clean, openers = []) {
   commits.forEach(requireSignature);
+  const written = commits.filter(({ sha }) => !clean.has(sha));
+  written.forEach((commit) => requirePerson(commit, openers));
   return [...new Set(
-    commits.filter((commit) => !isMergeByGitHub(commit)).flatMap(({ sha, author, committer }) => [loginOf(author, "author", sha), loginOf(committer, "committer", sha)]).filter((login) => login !== "web-flow")
+    written.flatMap(({ sha, author, committer }) => [loginOf(author, "author", sha), loginOf(committer, "committer", sha)]).filter((login) => login !== "web-flow")
     // GitHub itself, for a commit made on its website
   )];
 }
@@ -27215,10 +27225,47 @@ function github(token, api, request = fetch, pauseMs = 1e3) {
   };
 }
 
+// src/merges.ts
+import { execFile } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join as join2 } from "node:path";
+import { promisify } from "node:util";
+var run = promisify(execFile);
+function cleanMerges(url2, token) {
+  return async (commits) => {
+    const merges = [...new Map(commits.filter(isMergeByGitHub).map((commit) => [commit.sha, commit])).values()];
+    const clean = /* @__PURE__ */ new Set();
+    if (merges.length === 0) return clean;
+    const dir = await mkdtemp(join2(tmpdir(), "merges-"));
+    const header = token && `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`;
+    const secret = header ? { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.extraHeader", GIT_CONFIG_VALUE_0: header } : {};
+    const git = async (...args) => (await run("git", ["-C", dir, ...args], { env: { ...process.env, ...secret, GIT_TERMINAL_PROMPT: "0" }, timeout: 12e4, maxBuffer: 2 ** 26 })).stdout.trim();
+    try {
+      await git("init", "--quiet", "--bare");
+      await git("remote", "add", "origin", url2);
+      await git("fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", ...merges.map(({ sha }) => sha));
+      for (const { sha } of merges) {
+        const [tree, ...parents] = (await git("show", "--no-patch", "--format=%T %P", sha)).split(" ");
+        if (parents.length !== 2) continue;
+        const again = await git("merge-tree", "--write-tree", "--no-messages", parents[0], parents[1]).catch((err) => {
+          if (err.code === 1) return void 0;
+          throw err;
+        });
+        if (again === tree) clean.add(sha);
+      }
+      return clean;
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  };
+}
+
 // src/authorship-action.ts
 await runAction("Authorship", async () => {
-  const { base, head } = JSON.parse(readFileSync(env("GITHUB_EVENT_PATH"), "utf8")).pull_request;
+  const { base, head, user } = JSON.parse(readFileSync(env("GITHUB_EVENT_PATH"), "utf8")).pull_request;
   const api = github(input2("token"), env("GITHUB_API_URL"));
   const { commits } = await api.get(`/repos/${env("GITHUB_REPOSITORY")}/compare/${base.sha}...${head.sha}`);
-  console.log(`Written by ${peopleOf(commits).join(", ")}`);
+  const clean = await cleanMerges(`${env("GITHUB_SERVER_URL")}/${env("GITHUB_REPOSITORY")}`, input2("token"))(commits);
+  console.log(`Written by ${peopleOf(commits, clean, [user.login]).join(", ")}`);
 });
