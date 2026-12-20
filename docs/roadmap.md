@@ -2,20 +2,20 @@
 
 What is left to build, in order. [`requirements.md`](requirements.md) says what the platform must do (R1 to R4), and the [README](../README.md) says how it works today. Finished work is in the Git history.
 
-**The goal is one demo on a live cluster:** a bad release reaches prod, is rolled back in minutes, and is fixed with a hotfix that a second person approved. Only the hotfix is missing.
+**The goal is one demo on a live cluster:** a bad release reaches prod, is rolled back in minutes, and is fixed with a hotfix that a second person approved. The platform can do all of it. The demo itself is still to be held.
 
 **Updated:** 20 December 2026.
 
 | Step | Result | Meets | Needs |
 | --- | --- | --- | --- |
 | 1. Make changes to the platform safe | Done, except for two steps by hand | - | - |
-| 2. Hotfix (in progress) | A fix reaches prod through staging, without the rest of `main` | R1.3 in part, R4 | - |
+| 2. Hotfix | Done, except for the demo | R1.3 in part, R4 | - |
 | 3. App settings | Replicas, resources and variables, covered by the approval | - | - |
 | 4. Any branch in dev and staging | Prod still takes only `main` and `release/*` | R1.3, R1.4 | 2 |
 | 5. Onboard with less hand work | A new app needs few steps by hand | - | 1 |
 | 6. Infrastructure for apps | Approved Terraform modules, with outputs in the app's config | R2, R3 | 3 |
 
-The demo needs step 2. Decide after step 5 whether the proof of concept needs step 6, which is the largest.
+Decide after step 5 whether the proof of concept needs step 6, which is the largest.
 
 ## 1. Make changes to the platform safe
 
@@ -26,28 +26,12 @@ Done, except for two steps by hand:
 
 ## 2. Hotfix
 
-**In progress.** The code and its unit tests are written, on the branch `hotfix`. The cluster policy is in [clusters #5](https://github.com/poc-myci/clusters/pull/5). Nothing is live yet, so every box below stays open.
+Done, except for the demo. `live/hotfix.sh` takes a hotfix to prod while `main` holds other work, and the [README](../README.md#hotfix) says how to make one.
 
-1. Create `release/NAME` from the commit that prod runs.
-2. Open a pull request to it. The same checks run.
-3. The merge starts a release, which goes through dev and staging.
-4. Prod waits for an approver who is not an author.
-5. Merge the branch back to `main`, with a merge commit.
+- [ ] Run the demo, with `motysteb` approving in person. Then delete the token that approved for them in tests.
+- [ ] In the demo, let `motysteb` push to a pull request of somebody else, squash it and approve it. The release must be refused. Unit tests cover this, but it needs two people to try for real.
 
 A hotfix goes through dev too. R4.4 allows it to skip dev, but that saves only about a minute and a half, and would need a signed exception.
-
-- [ ] Accept `release/*` next to `main` in `guard`, in the cluster policy and in the workflow of each app. These branches are protected already. Change the clusters first, and then `stable`.
-- [ ] Keep the check that a release is ahead of what runs for prod only. A release branch and `main` have to replace each other in dev and staging. A slow run must still not undo a newer one.
-- [ ] Let the approver name the fix when they allow releases again after a rollback. Until that commit is in prod, refuse a release without it. Today anything can follow, including a release that still has the bad commit.
-- [ ] Say clearly when `main` does not contain prod's commit, and how to merge it back. After a squash it never does, and prod then refuses every later release from `main`.
-- [ ] Add a waiver for a vulnerability without a fix, with an owner, a reason and an end date. Otherwise the scan can block a hotfix for something unrelated.
-- [ ] Extend `hostile-app`: a hotfix from a feature branch, and one that its author approves.
-- [ ] Extend `hostile-app`: push to someone else's pull request, squash it, approve it.
-- [ ] Run the demo, with `motysteb` approving in person. Then delete the token that approved for them in tests.
-
-There is no way around staging or the second person. If either is unavailable, roll back.
-
-*Done when* a fix reaches prod while `main` holds unreleased work, and the next ordinary release still works.
 
 ## 3. App settings
 
