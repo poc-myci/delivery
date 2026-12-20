@@ -157,7 +157,7 @@ The first idea was an issue form in `gitops`. A workflow there cannot write to i
 - [ ] Require a check in `gitops` pull requests: a record must equal one that the platform wrote before. Nobody needs such a pull request for a rollback any more.
 - [x] Work with the rollback of step 12: Rollouts goes back by itself when a new version fails its tests. This step covers a version that users already reach.
 - [x] Retry a write to `gitops` after a conflict. Two apps that promote at the same moment can collide.
-- [ ] By hand: add the event `workflow_dispatch` to each trust policy of `poc-myci-promoter`. They accept only `push`, so a rollback gets no token yet.
+- [ ] First finish step 11. The trust policies of `poc-myci-promoter` accept only `push`, so a rollback gets no token through them.
 - [ ] Try it in prod with `sample-app`, and check that the next release is refused until an approver allows it.
 
 *Done when* a rollback of prod takes less than five minutes from the request to a healthy pod, and the next merge does not undo it.
@@ -206,8 +206,8 @@ One way to run a command stays open until step 5. The tests after a deploy are a
 
 GitHub's trust policies for an App name one repo and one branch each, and an App can have only 10. [`cross-repo-trust.md`](cross-repo-trust.md) compares the alternatives. The choice is a cloud role that trusts `release.yml@stable` in any repo of the organization, and may only sign with the App's key in a key store (KMS).
 
-- [ ] Choose the cloud, the account and the region.
-- [ ] Write the role and the key in Terraform. Keep them apart from the GitHub setup, so that one plan cannot change both.
+- [x] Choose the cloud, the account and the region: AWS, an account of its own, `eu-west-2`.
+- [x] Write the role and the key in Terraform, in `aws/` of `github-config`. Keep them apart from the GitHub setup, so that one plan cannot change both.
 - [ ] Prove the trust before the key exists: `release.yml@stable` gets the role. A job of `hostile-app` does not, and neither does another branch of `release.yml`.
 - [ ] Create a new private key for the App, import it, and delete the local copy. A person does this by hand.
 - [ ] Let `promote` get its token through the key store, and revoke the token when the job ends.

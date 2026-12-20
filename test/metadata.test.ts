@@ -33,5 +33,5 @@ it('a rollback checks the signature before it can write', () => {
   expect(rollback.if).toBe('github.event.inputs.action');
   const step = (text: string) => rollback.steps.findIndex((one: object) => JSON.stringify(one).includes(text));
   expect(step('gh attestation verify')).toBeGreaterThan(step('$/actions/rollback'));
-  expect(step('create-github-app-token')).toBeGreaterThan(step('gh attestation verify'));
+  expect(step('$/actions/gitops-token')).toBeGreaterThan(step('gh attestation verify'));
 });
