@@ -20,7 +20,7 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 | `apps/apps.yaml` | Which apps exist, with their repo, image, environments and approvers |
 | `policy/policy.yaml` | Limits for every app |
 | `src/` | The planner, the approval rules and the writing to the GitOps repo, in TypeScript |
-| `actions/` | `plan`, `authorship`, `handoff`, `record`, `outcome` and `restore` are built from `src/`. `scan`, `smoke`, `guard`, `promote` and `prove` are shell |
+| `actions/` | `plan`, `authorship`, `handoff`, `record`, `outcome`, `restore` and `rollback` are built from `src/`. `scan`, `smoke`, `guard`, `promote` and `prove` are shell |
 | `.github/workflows/verify.yml` | Checks, builds, scans and smoke-tests an app. Holds no credential that can push, sign or deploy |
 | `.github/workflows/release.yml` | Verifies an app, publishes and signs its image, then promotes it to dev, staging and prod. Each opens only when the image works in the one before. After a failure, it puts the last good release back in `gitops` |
 | `.github/workflows/ci.yml` | Tests the platform, and runs `verify.yml` with the small app in `test/app` |
@@ -51,6 +51,20 @@ postDeploy: # optional. Runs in the cluster from the app's own image, before use
   run: node smoke/orders.js # APP_URL is the address of the new version. The image needs sh and timeout
   timeoutMinutes: 5 # optional
 ```
+
+## Roll back
+
+When users already have a bad version, an approver of the app puts an earlier one back. In the app's repo, open Actions, then `delivery`, then "Run workflow". Or:
+
+```sh
+gh workflow run delivery.yml -R poc-myci/sample-app -f action="roll back" -f environment=prod # add -f commit=... for a certain release
+```
+
+- Without a commit, it goes to the last release that worked. The release must have a signed success in that environment. Nothing is built, and no second approval is needed.
+- The environment then takes no new releases, because the next merge would bring the bad change back. Once the fix is ready, an approver runs the workflow with `allow releases again`.
+- GitHub shows the button only to people who can write to the app's repo. So an approver needs that too.
+
+A version that fails its tests never reaches users, and needs no rollback.
 
 ## Add an app
 

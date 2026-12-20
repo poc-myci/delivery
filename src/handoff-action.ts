@@ -5,11 +5,13 @@ import { currentCommit } from './gitops.ts';
 import type { Deploy } from './plan.ts';
 import { promote } from './promotion.ts';
 import { findApp } from './registry.ts';
+import { requireNoHold } from './rollback.ts';
 
 await runAction('Promotion', async () => {
   const api = github(input('token'), env('GITHUB_API_URL'));
   const app = findApp(registry(), Number(env('GITHUB_REPOSITORY_ID')));
   const environment = input('environment');
+  await requireNoHold(api, app.app, environment);
   const promotion = await promote(api, {
     app,
     environment,

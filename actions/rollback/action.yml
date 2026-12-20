@@ -1,0 +1,14 @@
+name: rollback
+description: Lets an approver put an earlier release back, or allow releases again. Without gitops-token, it only checks and looks
+inputs:
+  commit: { description: "The commit that was checked, when there is a gitops-token", required: false }
+  token: { description: A token that can read public repos, required: true }
+  gitops-token: { description: A token that can write to the GitOps repo, required: false }
+outputs:
+  app: { description: The name of the app }
+  image: { description: "The image to go back to, with its digest. Empty when releases are allowed again" }
+  commit: { description: The commit of the app to go back to }
+  release: { description: The commit in the GitOps repo that has the release }
+runs:
+  using: node24
+  main: dist/index.mjs
