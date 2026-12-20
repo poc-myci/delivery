@@ -27167,7 +27167,9 @@ async function runAction(title, main) {
 }
 
 // src/github.ts
-function github(token, api, request = fetch) {
+import { setTimeout as sleep } from "node:timers/promises";
+var ATTEMPTS = 5;
+function github(token, api, request = fetch, pauseMs = 1e3) {
   const call = (path, init = {}) => request(`${api}${path}`, {
     ...init,
     headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28" },
@@ -27175,6 +27177,14 @@ function github(token, api, request = fetch) {
   });
   const fail = async (path, response) => {
     throw new Error(`GitHub answered ${response.status} for ${path}: ${(await response.text()).slice(0, 500)}`);
+  };
+  const write = async (path, method, body) => {
+    for (let attempt = 1; ; attempt++) {
+      const response = await call(path, { method, body: JSON.stringify(body) });
+      if (response.ok) return response;
+      if (response.status !== 409 || attempt === ATTEMPTS) return fail(path, response);
+      await sleep(attempt * pauseMs);
+    }
   };
   return {
     async get(path) {
@@ -27187,8 +27197,10 @@ function github(token, api, request = fetch) {
       return response.ok ? await response.json() : fail(path, response);
     },
     async put(path, body) {
-      const response = await call(path, { method: "PUT", body: JSON.stringify(body) });
-      return response.ok ? await response.json() : fail(path, response);
+      return await (await write(path, "PUT", body)).json();
+    },
+    async delete(path, body) {
+      await write(path, "DELETE", body);
     }
   };
 }

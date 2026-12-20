@@ -9,6 +9,7 @@ permissions: {}
 
 jobs:
   verify:
+    if: "!github.event.inputs.action" # a rollback needs no new build
     uses: $/.github/workflows/verify.yml
     permissions: { contents: read }
 
@@ -149,3 +150,51 @@ jobs:
           image: ${{ needs.verify.outputs.image }}
           digest: ${{ needs.verify.outputs.digest }}
           commit: ${{ needs.handoff-prod.outputs.commit }}
+
+  # An approver started the workflow by hand, to put an earlier release back or to allow releases again. Every
+  # value comes from GitHub's own event, so the app team's workflow cannot change what the approver chose.
+  rollback:
+    if: github.event.inputs.action
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    concurrency: { group: "handoff-${{ github.event.inputs.environment }}-${{ github.repository_id }}" } # not while a release is written
+    permissions: { attestations: read, contents: read, id-token: write, packages: read }
+    steps:
+      - id: target
+        uses: $/actions/rollback
+        with: { token: "${{ github.token }}" }
+      - name: Check that the platform signed the success of that release
+        if: steps.target.outputs.image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP: ${{ steps.target.outputs.app }}
+          COMMIT: ${{ steps.target.outputs.commit }}
+          ENVIRONMENT: ${{ github.event.inputs.environment }}
+          IMAGE: ${{ steps.target.outputs.image }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          gh attestation verify "oci://$IMAGE" --repo "$GITHUB_REPOSITORY" --limit 100 --format json \
+            --predicate-type https://github.com/poc-myci/delivery/success/v1 \
+            --cert-identity https://github.com/poc-myci/delivery/.github/workflows/release.yml@refs/heads/stable |
+            jq -e 'any(.[].verificationResult.statement.predicate; .app == env.APP and .environment == env.ENVIRONMENT and .commit == env.COMMIT)' ||
+            { echo "::error title=Rollback::Nothing was changed, because no signature says that $COMMIT worked in $ENVIRONMENT."; exit 1; }
+      - id: gitops
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: Iv23limvoMuyMQyl3F0l
+          owner: poc-myci
+          repositories: gitops
+          permission-contents: write
+      - id: write
+        uses: $/actions/rollback
+        with:
+          commit: ${{ steps.target.outputs.commit }}
+          token: ${{ github.token }}
+          gitops-token: ${{ steps.gitops.outputs.token }}
+      - if: steps.write.outputs.release
+        uses: $/actions/outcome
+        with:
+          environment: ${{ github.event.inputs.environment }}
+          commit: ${{ steps.write.outputs.release }}
+          minutes: "45"
+          token: ${{ github.token }}

@@ -39,7 +39,8 @@ export async function restore(reader: GitHub, writer: GitHub, app: string, envir
   return undefined;
 }
 
-async function worked(reader: GitHub, app: string, environment: string, sha: string): Promise<boolean> {
+/** Whether a release in the history of the GitOps repo worked. */
+export async function worked(reader: GitHub, app: string, environment: string, sha: string): Promise<boolean> {
   try {
     return (await outcome(reader, app, environment, sha)) === 'success';
   } catch (err) {

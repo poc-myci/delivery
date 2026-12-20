@@ -25,3 +25,13 @@ it('a release proves each environment before the next one', () => {
   expect(jobs['handoff-prod'].needs).toContain('approve-prod');
   for (const name of ['handoff-staging', 'approve-prod', 'handoff-prod']) expect(jobs[name].if ?? '').not.toMatch(/always|failure|cancelled/);
 });
+
+// Requirement R4.5: a rollback returns to a release whose success was signed, and builds nothing.
+it('a rollback checks the signature before it can write', () => {
+  const { rollback, verify } = parse(readFileSync('.github/workflows/release.yml', 'utf8')).jobs;
+  expect(verify.if).toBe('!github.event.inputs.action');
+  expect(rollback.if).toBe('github.event.inputs.action');
+  const step = (text: string) => rollback.steps.findIndex((one: object) => JSON.stringify(one).includes(text));
+  expect(step('gh attestation verify')).toBeGreaterThan(step('$/actions/rollback'));
+  expect(step('create-github-app-token')).toBeGreaterThan(step('gh attestation verify'));
+});

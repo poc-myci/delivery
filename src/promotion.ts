@@ -65,7 +65,7 @@ async function changes(api: GitHub, request: Request): Promise<Commit[]> {
     `/repos/${app.repo}/compare/${current}...${commit}`,
   );
   if (comparison.status !== 'ahead') {
-    throw new InputError(`This run is older than what the environment runs now (${current}). To go back, revert the commit in the GitOps repo.`);
+    throw new InputError(`This run is older than what the environment runs now (${current}). To go back, an approver runs the workflow "delivery" by hand.`);
   }
   if (comparison.commits.length !== comparison.total_commits) throw tooMany();
   return comparison.commits;

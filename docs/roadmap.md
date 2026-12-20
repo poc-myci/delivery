@@ -149,12 +149,15 @@ Any branch can deploy to dev and staging, so any branch can also change the infr
 
 An image that was promoted once still has its signed promotion, so the cluster admits it again without a new build. A rollback does not undo Terraform changes.
 
-- [ ] Add an issue form in `gitops`: app, environment, and which earlier release. A workflow checks that the person is one of the app's approvers, then writes the old manifest. Nobody needs write access to `gitops`.
-- [ ] Treat the text of the issue as data. Accept only a release of that app with a signed success in staging or prod. It does not go through staging again.
-- [ ] Hold the environment after a rollback. Today the next merge would bring the bad commit back. An approver lifts the hold with the release that has the fix.
-- [ ] Require a check in `gitops` pull requests: a manifest must equal one that the platform wrote before.
-- [ ] Work with the rollback of step 12: Rollouts goes back by itself when a new version fails its tests. This step covers a version that users already reach.
-- [ ] Retry a write to `gitops` after a conflict. Two apps that promote at the same moment can collide.
+The first idea was an issue form in `gitops`. A workflow there cannot write to its protected branch without a new trust policy, made by hand. `release.yml` has that trust in each app's repo already, so the approver starts the app's workflow `delivery` by hand instead.
+
+- [x] Let an approver choose the environment and, if they want, the earlier release. Read the choice from GitHub's own event, so that the app's workflow cannot change it. Nobody needs write access to `gitops`.
+- [x] Accept only a release of that app with a signed success in that environment. It does not go through staging again.
+- [x] Hold the environment after a rollback. Otherwise the next merge would bring the bad commit back. An approver allows releases again when the fix is ready.
+- [ ] Require a check in `gitops` pull requests: a record must equal one that the platform wrote before. Nobody needs such a pull request for a rollback any more.
+- [x] Work with the rollback of step 12: Rollouts goes back by itself when a new version fails its tests. This step covers a version that users already reach.
+- [x] Retry a write to `gitops` after a conflict. Two apps that promote at the same moment can collide.
+- [ ] Try it in prod with `sample-app`, and check that the next release is refused until an approver allows it.
 
 *Done when* a rollback of prod takes less than five minutes from the request to a healthy pod, and the next merge does not undo it.
 

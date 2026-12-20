@@ -32,6 +32,7 @@ function fake(answers: Record<string, unknown>) {
       puts.push({ path, body });
       return { commit: { sha: 'new' } } as any;
     },
+    delete: async () => {},
   };
   return { api, puts };
 }

@@ -35,7 +35,7 @@ export function recordOf({ app, environment, image, digest, deploy, commit, run 
   const { port, path, postDeploy } = deploy;
   const record = { version: VERSION, app, environment, image: `${image}@${digest}`, commit, run, port, path, first, ...(postDeploy && { postDeploy }) };
   // Helm reads YAML 1.1, where a plain "yes" is not a text.
-  return `# Written by the delivery platform. To roll back, revert a commit.\n${stringify(record, { version: '1.1', lineWidth: 0 })}`;
+  return `# Written by the delivery platform. To roll back, run the workflow "delivery" of the app by hand.\n${stringify(record, { version: '1.1', lineWidth: 0 })}`;
 }
 
 /** Returns the commit that has the release. GitHub refuses the write when the file has changed since it was read. */
