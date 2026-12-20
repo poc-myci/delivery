@@ -21,6 +21,7 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 | `policy/policy.yaml` | Limits for every app |
 | `src/` | The planner, the approval rules and the writing to the GitOps repo, in TypeScript |
 | `actions/` | `plan`, `authorship`, `handoff`, `record`, `outcome`, `restore`, `rollback` and `hold` are built from `src/`. `scan`, `smoke`, `guard`, `gitops-token`, `promote` and `prove` are shell |
+| `live/` | Tests of the whole platform, with the real repos and clusters |
 | `.github/workflows/verify.yml` | Checks, builds, scans and smoke-tests an app. Holds no credential that can push, sign or deploy |
 | `.github/workflows/release.yml` | Verifies an app, publishes and signs its image, then promotes it to dev, staging and prod. Each opens only when the image works in the one before. After a failure, it puts the last good release back in `gitops` |
 | `.github/workflows/ci.yml` | Tests the platform, and runs `verify.yml` with the small app in `test/app` |
@@ -35,7 +36,22 @@ App repos call the workflows on the branch `stable`. Changes land on `main` firs
 git push origin main:stable
 ```
 
+Then [test it live](#test-it-live).
+
 The rules and environments on GitHub are managed with Terraform, in [`github-config`](https://github.com/poc-myci/github-config). [`docs/terraform-plan.md`](docs/terraform-plan.md) says what is done and what is left.
+
+### Test it live
+
+```sh
+live/run.sh
+```
+
+It takes about twenty minutes. It uses the real repos and the local clusters of all three environments, which have to run:
+
+- **`live/releases.sh`** releases `sample-app`, sends a release that fails its tests, rolls prod back, and checks that the hold stops the next release until an approver allows it. Prod waits for an approver twice. Set `APPROVER_TOKEN_FILE` to the file with a token of that person to do this without them.
+- **`live/attacks.sh`** starts every attack of `hostile-app`, and expects each to be refused.
+
+They merge pull requests in both apps, so it needs clones of them next to this one, set up to sign commits. CI cannot run them, because they need a person's rights and a cluster per environment.
 
 ## What an app team writes
 
