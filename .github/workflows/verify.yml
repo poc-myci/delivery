@@ -23,6 +23,7 @@ jobs:
       image: ${{ steps.plan.outputs.image }}
       path: ${{ steps.plan.outputs.path }}
       smoke: ${{ steps.plan.outputs.smoke }}
+      waivers: ${{ steps.plan.outputs.waivers }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -73,7 +74,7 @@ jobs:
           retention-days: 1
 
   scan: # platform code: everything later uses the digest that this job reports
-    needs: build
+    needs: [plan, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
@@ -83,7 +84,7 @@ jobs:
         with: { name: image }
       - id: scan
         uses: $/actions/scan
-        with: { image-file: image.tar }
+        with: { image-file: image.tar, waivers: "${{ needs.plan.outputs.waivers }}" }
 
   smoke: # app code: starts the image
     needs: [plan, scan]

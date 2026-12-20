@@ -1,5 +1,6 @@
 import { approversOf, authorsOf, type Commit, type MergedPull, type Review } from './approval.ts';
 import type { GitHub } from './github.ts';
+import type { Current } from './gitops.ts';
 import type { Deploy } from './plan.ts';
 import type { App } from './registry.ts';
 import { InputError } from './schema.ts';
@@ -28,8 +29,8 @@ export interface Request {
   commit: string;
   runId: string;
   runUrl: string;
-  /** The commit that the environment runs now, if any. */
-  current: string | undefined;
+  /** What the environment runs now, if anything. */
+  current: Current | undefined;
 }
 
 // GitHub returns at most this many commits for a comparison without paging.
@@ -50,13 +51,16 @@ async function history(api: GitHub, { app, commit }: Request): Promise<Commit[]>
   }
 }
 
+/** GitHub numbers runs in the order in which they were created. */
+const numberOf = (run: string): number => Number(/\/actions\/runs\/(\d+)$/.exec(run)?.[1] ?? 0);
+
 /** Everything that this promotion would add to the environment, and not only the last commit. */
 async function changes(api: GitHub, request: Request): Promise<Commit[]> {
   const { app, commit } = request;
-  let current = request.current ?? app.baseline;
+  let current = request.current?.commit ?? app.baseline;
   // An older release can be followed by commits that the baseline accepts as they are.
-  if (request.current && app.baseline && request.current !== app.baseline) {
-    const { status } = await api.get<{ status: string }>(`/repos/${app.repo}/compare/${request.current}...${app.baseline}`);
+  if (request.current && app.baseline && request.current.commit !== app.baseline) {
+    const { status } = await api.get<{ status: string }>(`/repos/${app.repo}/compare/${request.current.commit}...${app.baseline}`);
     if (status === 'ahead') current = app.baseline;
   }
   if (current === undefined) return history(api, request);
@@ -64,7 +68,15 @@ async function changes(api: GitHub, request: Request): Promise<Commit[]> {
   const comparison = await api.get<{ status: string; total_commits: number; commits: Commit[] }>(
     `/repos/${app.repo}/compare/${current}...${commit}`,
   );
-  if (comparison.status !== 'ahead') {
+  const { status } = comparison;
+  if (status === 'diverged' && PROTECTED.includes(request.environment)) {
+    throw new InputError(
+      `${request.environment} runs ${current}, and this release does not have that commit, so it would undo it. If it came from a release branch, merge that branch into this one first, with a merge commit and not a squash.`,
+    );
+  }
+  // Main and a release branch replace each other in the environments before prod, and there the newest run wins.
+  const newer = status === 'diverged' && Number(request.runId) > numberOf(request.current?.run ?? '');
+  if (status !== 'ahead' && !newer) {
     throw new InputError(`This run is older than what the environment runs now (${current}). To go back, an approver runs the workflow "delivery" by hand.`);
   }
   if (comparison.commits.length !== comparison.total_commits) throw tooMany();

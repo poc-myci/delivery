@@ -18,13 +18,20 @@ const read = (api: GitHub, app: string, environment: string): Promise<File | und
 
 const textOf = (file: File): string => Buffer.from(file.content, 'base64').toString();
 
-/** The commit that an environment runs now. Undefined before the first promotion. */
-export async function currentCommit(api: GitHub, app: string, environment: string): Promise<string | undefined> {
+/** What an environment runs now. */
+export interface Current {
+  commit: string;
+  /** The URL of the run that released it. */
+  run: string;
+}
+
+/** Undefined before the first promotion. */
+export async function currentRelease(api: GitHub, app: string, environment: string): Promise<Current | undefined> {
   const file = await read(api, app, environment);
   if (!file) return undefined;
-  const commit: unknown = parse(textOf(file))?.commit;
+  const { commit, run } = parse(textOf(file)) ?? {};
   if (typeof commit !== 'string' || !/^[0-9a-f]{40}$/.test(commit)) throw new Error(`${pathOf(app, environment)} does not say which commit it runs`);
-  return commit;
+  return { commit, run: String(run) };
 }
 
 /**

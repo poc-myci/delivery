@@ -27122,6 +27122,14 @@ var App = external_exports.strictObject({
   image: external_exports.string().regex(/^ghcr\.io\/[a-z0-9-]+\/[a-z0-9-]+$/),
   environments: external_exports.array(external_exports.enum(ENVIRONMENTS)),
   approvers: external_exports.array(external_exports.string().min(1)),
+  waivers: external_exports.array(
+    external_exports.strictObject({
+      id: external_exports.string().regex(/^(CVE-\d{4}-\d{4,}|GHSA(-[0-9a-z]{4}){3})$/, "must be the ID that the scan shows"),
+      owner: external_exports.string().min(1),
+      reason: external_exports.string().min(10, "must say why the app can run with it"),
+      until: external_exports.iso.date()
+    })
+  ).optional(),
   baseline: external_exports.string().regex(/^[0-9a-f]{40}$/, "must be a full commit ID").optional()
 }).superRefine(({ environments, approvers }, ctx) => {
   if (environments.some((name, i) => name !== ENVIRONMENTS[i])) {
@@ -27282,6 +27290,11 @@ async function holdOf(api, app, environment) {
   const file2 = await api.find(url2(holdPathOf(app, environment)));
   return file2 && { file: file2, hold: parsed(file2) };
 }
+async function contains(api, app, commit, other) {
+  if (commit === other) return true;
+  const { status } = await api.get(`/repos/${app.repo}/compare/${other}...${commit}`);
+  return status === "ahead" || status === "identical";
+}
 async function findTarget(api, app, environment, wanted, run) {
   if (wanted && !/^[0-9a-f]{7,40}$/.test(wanted)) throw new InputError(`"${wanted}" is not a commit. Use at least 7 of its characters, in lowercase.`);
   const path = pathOf(app, environment);
@@ -27293,7 +27306,7 @@ async function findTarget(api, app, environment, wanted, run) {
   const held = (await holdOf(api, app, environment))?.hold;
   const again = held?.run === run;
   if (again && now.commit === held.good) return { image: now.image, commit: now.commit, release: latest.sha, done: true };
-  if (held && !again && !wanted) throw new InputError(`${environment} was rolled back already, from ${held.bad} to ${held.good}. To go back further, name a commit.`);
+  if (held && now.commit === held.good && !again && !wanted) throw new InputError(`${environment} was rolled back already, from ${held.bad} to ${held.good}. To go back further, name a commit.`);
   const commit = again ? held.good : wanted;
   if (commit && now.commit.startsWith(commit)) throw new InputError(`${environment} runs ${now.commit} already.`);
   for (const { sha } of older) {
@@ -27340,13 +27353,27 @@ Run: ${run}`,
   });
   return commit.sha;
 }
-async function resume(reader, writer, app, environment, by, run) {
-  const held = await holdOf(reader, app, environment);
-  if (!held) throw new InputError(`${environment} takes releases of ${app} already.`);
-  await writer.delete(url2(holdPathOf(app, environment)), { message: `Allow releases of ${app} to ${environment} again
+async function resume(reader, writer, app, environment, wanted, by, run) {
+  const held = await holdOf(reader, app.app, environment);
+  if (!held) throw new InputError(`${environment} takes releases of ${app.app} already.`);
+  if (!/^[0-9a-f]{7,40}$/.test(wanted)) throw new InputError("Name the commit that has the fix, with at least 7 of its characters, in lowercase.");
+  const { hold } = held;
+  const { sha: fix } = await reader.get(`/repos/${app.repo}/commits/${wanted}`);
+  for (const old of [hold.bad, hold.good]) {
+    if (await contains(reader, app, old, fix)) throw new InputError(`${fix} cannot be the fix, because ${old} has it already.`);
+  }
+  if (hold.fix === fix) return fix;
+  await writer.put(url2(holdPathOf(app.app, environment)), {
+    message: `Allow releases of ${app.app} to ${environment} with the fix
 
+Fix: ${fix}
 By: ${by}
-Run: ${run}`, sha: held.file.sha });
+Run: ${run}`,
+    content: Buffer.from(`# Only a release of this app with the fix reaches ${environment}.
+${(0, import_yaml3.stringify)({ ...hold, fix })}`).toString("base64"),
+    sha: held.file.sha
+  });
+  return fix;
 }
 
 // src/rollback-action.ts
@@ -27370,8 +27397,8 @@ await runAction("Rollback", async () => {
   const by = people.join(", ");
   if (request.action === RESUME) {
     if (!writer) return;
-    await resume(reader, writer, app.app, environment, by, run);
-    addSummary(`### ${environment} takes releases of ${app.app} again
+    const fix = await resume(reader, writer, app, environment, request.commit, by, run);
+    addSummary(`### ${environment} takes releases of ${app.app} again, if they have \`${fix}\`
 
 What runs there has not changed. Release the fix now, or run the failed jobs of its release again.
 `);
@@ -27386,6 +27413,6 @@ What runs there has not changed. Release the fix now, or run the failed jobs of 
   setOutputs({ release: await rollBack(reader, writer, app.app, environment, target, by, run) });
   addSummary(`### ${app.app} in ${environment} goes back to \`${target.commit}\`
 
-No release reaches ${environment} until an approver runs this workflow with "${RESUME}".
+No release reaches ${environment} until an approver runs this workflow with "${RESUME}" and the commit of the fix.
 `);
 });

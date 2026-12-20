@@ -27122,6 +27122,14 @@ var App = external_exports.strictObject({
   image: external_exports.string().regex(/^ghcr\.io\/[a-z0-9-]+\/[a-z0-9-]+$/),
   environments: external_exports.array(external_exports.enum(ENVIRONMENTS)),
   approvers: external_exports.array(external_exports.string().min(1)),
+  waivers: external_exports.array(
+    external_exports.strictObject({
+      id: external_exports.string().regex(/^(CVE-\d{4}-\d{4,}|GHSA(-[0-9a-z]{4}){3})$/, "must be the ID that the scan shows"),
+      owner: external_exports.string().min(1),
+      reason: external_exports.string().min(10, "must say why the app can run with it"),
+      until: external_exports.iso.date()
+    })
+  ).optional(),
   baseline: external_exports.string().regex(/^[0-9a-f]{40}$/, "must be a full commit ID").optional()
 }).superRefine(({ environments, approvers }, ctx) => {
   if (environments.some((name, i) => name !== ENVIRONMENTS[i])) {

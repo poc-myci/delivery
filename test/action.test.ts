@@ -35,7 +35,7 @@ it('writes one line per output', () => {
   const { status, output } = run();
   expect(status).toBe(0);
   const outputs = Object.fromEntries(output.trimEnd().split('\n').map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
-  expect(Object.keys(outputs)).toEqual(['checks', 'smoke', 'deploy', 'environments', 'image', 'path']);
+  expect(Object.keys(outputs)).toEqual(['checks', 'smoke', 'deploy', 'environments', 'image', 'path', 'waivers']);
   expect(JSON.parse(outputs.checks!)).toHaveLength(2);
   expect(outputs.path).toBe('test/app');
 });

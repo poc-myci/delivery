@@ -9,7 +9,7 @@ import { InputError } from './schema.ts';
 export interface Request {
   action: string;
   environment: string;
-  /** Empty for the last good release. */
+  /** To roll back: the release to go back to, or empty for the last good one. To allow releases again: the commit with the fix. */
   commit: string;
 }
 
@@ -55,6 +55,11 @@ export interface Hold {
   good: string;
   by: string;
   run: string;
+  /**
+   * The commit that an approver named as the fix. From then on, a release has to contain it. The hold stays, because
+   * once the fix runs, every later release contains it anyway.
+   */
+  fix?: string;
 }
 
 export const holdPathOf = (app: string, environment: string): string => `holds/${environment}/${app}.yaml`;
@@ -66,13 +71,24 @@ async function holdOf(api: GitHub, app: string, environment: string): Promise<{ 
   return file && { file, hold: parsed(file) as Hold };
 }
 
-/** Throws when an approver has rolled the environment back, and nobody allowed releases again. */
-export async function requireNoHold(api: GitHub, app: string, environment: string): Promise<void> {
-  const held = await holdOf(api, app, environment);
+/** Whether a commit of the app is, or has in its history, another one. */
+async function contains(api: GitHub, app: App, commit: string, other: string): Promise<boolean> {
+  if (commit === other) return true;
+  const { status } = await api.get<{ status: string }>(`/repos/${app.repo}/compare/${other}...${commit}`);
+  return status === 'ahead' || status === 'identical';
+}
+
+/** Throws when an approver has rolled the environment back, and the release does not have the fix that an approver named since. */
+export async function requireNoHold(api: GitHub, app: App, environment: string, commit: string): Promise<void> {
+  const held = await holdOf(api, app.app, environment);
   if (!held) return;
-  const { bad, by, run } = held.hold;
+  const { bad, by, run, fix } = held.hold;
+  if (fix) {
+    if (await contains(api, app, commit, fix)) return;
+    throw new InputError(`${environment} was rolled back from ${bad}, and takes only releases that have the fix ${fix}. This one does not.`);
+  }
   throw new InputError(
-    `${by} rolled ${environment} back from ${bad}, so it takes no releases: ${run}. Does this release have the fix? Then an approver runs the workflow "delivery" by hand with "${RESUME}", and runs the failed jobs of this run again.`,
+    `${by} rolled ${environment} back from ${bad}, so it takes no releases: ${run}. Does this release have the fix? Then an approver runs the workflow "delivery" by hand with "${RESUME}" and the commit of the fix, and runs the failed jobs of this run again.`,
   );
 }
 
@@ -99,7 +115,8 @@ export async function findTarget(api: GitHub, app: string, environment: string, 
   const held = (await holdOf(api, app, environment))?.hold;
   const again = held?.run === run; // a run that failed halfway, and that somebody ran again
   if (again && now.commit === held.good) return { image: now.image, commit: now.commit, release: latest.sha, done: true };
-  if (held && !again && !wanted) throw new InputError(`${environment} was rolled back already, from ${held.bad} to ${held.good}. To go back further, name a commit.`);
+  // After the fix was released, the hold is history.
+  if (held && now.commit === held.good && !again && !wanted) throw new InputError(`${environment} was rolled back already, from ${held.bad} to ${held.good}. To go back further, name a commit.`);
   const commit = again ? held.good : wanted;
   if (commit && now.commit.startsWith(commit)) throw new InputError(`${environment} runs ${now.commit} already.`);
 
@@ -140,9 +157,21 @@ export async function rollBack(reader: GitHub, writer: GitHub, app: string, envi
   return commit.sha;
 }
 
-/** Lets releases reach the environment again. What runs there does not change. */
-export async function resume(reader: GitHub, writer: GitHub, app: string, environment: string, by: string, run: string): Promise<void> {
-  const held = await holdOf(reader, app, environment);
-  if (!held) throw new InputError(`${environment} takes releases of ${app} already.`);
-  await writer.delete(url(holdPathOf(app, environment)), { message: `Allow releases of ${app} to ${environment} again\n\nBy: ${by}\nRun: ${run}`, sha: held.file.sha });
+/** Lets releases reach the environment again, if they have the fix. What runs there does not change. Returns the whole commit ID. */
+export async function resume(reader: GitHub, writer: GitHub, app: App, environment: string, wanted: string, by: string, run: string): Promise<string> {
+  const held = await holdOf(reader, app.app, environment);
+  if (!held) throw new InputError(`${environment} takes releases of ${app.app} already.`);
+  if (!/^[0-9a-f]{7,40}$/.test(wanted)) throw new InputError('Name the commit that has the fix, with at least 7 of its characters, in lowercase.');
+  const { hold } = held;
+  const { sha: fix } = await reader.get<{ sha: string }>(`/repos/${app.repo}/commits/${wanted}`);
+  for (const old of [hold.bad, hold.good]) {
+    if (await contains(reader, app, old, fix)) throw new InputError(`${fix} cannot be the fix, because ${old} has it already.`);
+  }
+  if (hold.fix === fix) return fix; // this run was started again
+  await writer.put(url(holdPathOf(app.app, environment)), {
+    message: `Allow releases of ${app.app} to ${environment} with the fix\n\nFix: ${fix}\nBy: ${by}\nRun: ${run}`,
+    content: Buffer.from(`# Only a release of this app with the fix reaches ${environment}.\n${stringify({ ...hold, fix })}`).toString('base64'),
+    sha: held.file.sha,
+  });
+  return fix;
 }

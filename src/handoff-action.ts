@@ -1,7 +1,7 @@
 /** The action "handoff": decides whether this run may promote its image, and describes the promotion for signing. */
 import { env, input, registry, runAction, setOutputs } from './action.ts';
 import { github } from './github.ts';
-import { currentCommit } from './gitops.ts';
+import { currentRelease } from './gitops.ts';
 import type { Deploy } from './plan.ts';
 import { promote } from './promotion.ts';
 import { findApp } from './registry.ts';
@@ -11,7 +11,7 @@ await runAction('Promotion', async () => {
   const api = github(input('token'), env('GITHUB_API_URL'));
   const app = findApp(registry(), Number(env('GITHUB_REPOSITORY_ID')));
   const environment = input('environment');
-  await requireNoHold(api, app.app, environment);
+  await requireNoHold(api, app, environment, env('GITHUB_SHA'));
   const promotion = await promote(api, {
     app,
     environment,
@@ -21,7 +21,7 @@ await runAction('Promotion', async () => {
     commit: env('GITHUB_SHA'),
     runId: env('GITHUB_RUN_ID'),
     runUrl: `${env('GITHUB_SERVER_URL')}/${env('GITHUB_REPOSITORY')}/actions/runs/${env('GITHUB_RUN_ID')}`,
-    current: await currentCommit(api, app.app, environment),
+    current: await currentRelease(api, app.app, environment),
   });
   console.log(promotion);
   setOutputs({ promotion: JSON.stringify(promotion) });

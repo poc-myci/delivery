@@ -13,6 +13,16 @@ const App = z
     image: z.string().regex(/^ghcr\.io\/[a-z0-9-]+\/[a-z0-9-]+$/),
     environments: z.array(z.enum(ENVIRONMENTS)),
     approvers: z.array(z.string().min(1)),
+    waivers: z
+      .array(
+        z.strictObject({
+          id: z.string().regex(/^(CVE-\d{4}-\d{4,}|GHSA(-[0-9a-z]{4}){3})$/, 'must be the ID that the scan shows'),
+          owner: z.string().min(1),
+          reason: z.string().min(10, 'must say why the app can run with it'),
+          until: z.iso.date(),
+        }),
+      )
+      .optional(),
     baseline: z.string().regex(/^[0-9a-f]{40}$/, 'must be a full commit ID').optional(),
   })
   .superRefine(({ environments, approvers }, ctx) => {

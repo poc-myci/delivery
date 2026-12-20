@@ -27119,6 +27119,14 @@ var App = external_exports.strictObject({
   image: external_exports.string().regex(/^ghcr\.io\/[a-z0-9-]+\/[a-z0-9-]+$/),
   environments: external_exports.array(external_exports.enum(ENVIRONMENTS)),
   approvers: external_exports.array(external_exports.string().min(1)),
+  waivers: external_exports.array(
+    external_exports.strictObject({
+      id: external_exports.string().regex(/^(CVE-\d{4}-\d{4,}|GHSA(-[0-9a-z]{4}){3})$/, "must be the ID that the scan shows"),
+      owner: external_exports.string().min(1),
+      reason: external_exports.string().min(10, "must say why the app can run with it"),
+      until: external_exports.iso.date()
+    })
+  ).optional(),
   baseline: external_exports.string().regex(/^[0-9a-f]{40}$/, "must be a full commit ID").optional()
 }).superRefine(({ environments, approvers }, ctx) => {
   if (environments.some((name, i) => name !== ENVIRONMENTS[i])) {
@@ -27220,17 +27228,26 @@ async function holdOf(api, app, environment) {
   const file2 = await api.find(url2(holdPathOf(app, environment)));
   return file2 && { file: file2, hold: parsed(file2) };
 }
-async function requireNoHold(api, app, environment) {
-  const held = await holdOf(api, app, environment);
+async function contains(api, app, commit, other) {
+  if (commit === other) return true;
+  const { status } = await api.get(`/repos/${app.repo}/compare/${other}...${commit}`);
+  return status === "ahead" || status === "identical";
+}
+async function requireNoHold(api, app, environment, commit) {
+  const held = await holdOf(api, app.app, environment);
   if (!held) return;
-  const { bad, by, run } = held.hold;
+  const { bad, by, run, fix } = held.hold;
+  if (fix) {
+    if (await contains(api, app, commit, fix)) return;
+    throw new InputError(`${environment} was rolled back from ${bad}, and takes only releases that have the fix ${fix}. This one does not.`);
+  }
   throw new InputError(
-    `${by} rolled ${environment} back from ${bad}, so it takes no releases: ${run}. Does this release have the fix? Then an approver runs the workflow "delivery" by hand with "${RESUME}", and runs the failed jobs of this run again.`
+    `${by} rolled ${environment} back from ${bad}, so it takes no releases: ${run}. Does this release have the fix? Then an approver runs the workflow "delivery" by hand with "${RESUME}" and the commit of the fix, and runs the failed jobs of this run again.`
   );
 }
 
 // src/hold-action.ts
 await runAction("Promotion", async () => {
-  const { app } = findApp(registry2(), Number(env("GITHUB_REPOSITORY_ID")));
-  await requireNoHold(github(input2("token"), env("GITHUB_API_URL")), app, input2("environment"));
+  const app = findApp(registry2(), Number(env("GITHUB_REPOSITORY_ID")));
+  await requireNoHold(github(input2("token"), env("GITHUB_API_URL")), app, input2("environment"), env("GITHUB_SHA"));
 });

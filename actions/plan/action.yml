@@ -7,6 +7,7 @@ outputs:
   environments: { description: "The app's environments in promotion order, as a JSON list" }
   image: { description: "The image's name, without a tag" }
   path: { description: "The app's directory in its repo" }
+  waivers: { description: "The vulnerabilities that the scan leaves out, with spaces between them" }
 runs:
   using: node24
   main: dist/index.mjs
