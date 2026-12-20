@@ -46,7 +46,7 @@ The rules and environments on GitHub are managed with Terraform, in [`github-con
 live/run.sh
 ```
 
-It takes about fifty minutes. It uses the real repos and the local clusters of all three environments, which have to run:
+It takes about an hour and a half. It uses the real repos and the local clusters of all three environments, which have to run:
 
 - **`live/releases.sh`** releases `sample-app`, sends a release that fails its tests, rolls prod back, and checks that the hold stops the next release until an approver names the fix.
 - **`live/hotfix.sh`** takes a hotfix to prod while `main` holds other work, and merges it back.
