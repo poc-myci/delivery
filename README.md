@@ -46,10 +46,13 @@ The rules and environments on GitHub are managed with Terraform, in [`github-con
 live/run.sh
 ```
 
-It takes about twenty minutes. It uses the real repos and the local clusters of all three environments, which have to run:
+It takes about forty minutes. It uses the real repos and the local clusters of all three environments, which have to run:
 
-- **`live/releases.sh`** releases `sample-app`, sends a release that fails its tests, rolls prod back, and checks that the hold stops the next release until an approver allows it. Prod waits for an approver twice. Set `APPROVER_TOKEN_FILE` to the file with a token of that person to do this without them.
+- **`live/releases.sh`** releases `sample-app`, sends a release that fails its tests, rolls prod back, and checks that the hold stops the next release until an approver names the fix.
+- **`live/hotfix.sh`** takes a hotfix to prod while `main` holds other work, and merges it back.
 - **`live/attacks.sh`** starts every attack of `hostile-app`, and expects each to be refused.
+
+Prod waits for an approver several times. Set `APPROVER_TOKEN_FILE` to the file with a token of that person to do this without them.
 
 They merge pull requests in both apps, so it needs clones of them next to this one, set up to sign commits. CI cannot run them, because they need a person's rights and a cluster per environment.
 
@@ -77,10 +80,23 @@ gh workflow run delivery.yml -R poc-myci/sample-app -f action="roll back" -f env
 ```
 
 - Without a commit, it goes to the last release that worked. The release must have a signed success in that environment. Nothing is built, and no second approval is needed.
-- The environment then takes no new releases, because the next merge would bring the bad change back. Once the fix is ready, an approver runs the workflow with `allow releases again`, and then runs the failed jobs of the release again.
+- The environment then takes no new releases, because the next merge would bring the bad change back. Once the fix is ready, an approver runs the workflow with `allow releases again` and the commit of the fix, and then runs the failed jobs of the release again. Only releases that have that commit get in.
 - GitHub shows the button only to people who can write to the app's repo. So an approver needs that too.
 
 A version that fails its tests never reaches users, and needs no rollback.
+
+## Hotfix
+
+To fix prod without releasing the rest of `main`:
+
+1. Create the branch `release/NAME` from the commit that prod runs. `releases/prod/APP.yaml` in [`gitops`](https://github.com/poc-myci/gitops) has it. A new branch releases nothing yet.
+2. Merge the fix into it through a pull request. This starts a release, which goes through dev and staging, and replaces what `main` had there.
+3. Prod waits for an approver who did not write the fix. After a rollback, an approver also has to name the fix: see above.
+4. Merge the branch back into `main`, with a merge commit. Until then, prod refuses every release from `main`, because it would undo the fix. After a squash, GitHub cannot tell that `main` has it.
+
+There is no way around staging or the second person. If either is not available, roll back.
+
+A critical vulnerability without a fix can block a hotfix that has nothing to do with it. The platform team can then add a waiver to the app in `apps/apps.yaml`, with an owner, a reason and an end date.
 
 ## Add an app
 
