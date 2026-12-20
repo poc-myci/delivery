@@ -17,7 +17,7 @@ The rules, environments and settings around this platform were made by hand. Thi
 | Workflow files in app repos | Terraform creates them once. Later changes go through pull requests |
 | Org defaults: allowed actions, token permissions, who can create repos | Terraform |
 | Execution protections, and the ban on runners registered by single repos | A script that calls GitHub's API, until the provider [supports them](https://github.com/integrations/terraform-provider-github/issues/3683) |
-| The GitHub App, its trust policies, public packages, required two-factor sign-in | By hand, with a [checklist](#by-hand) |
+| The GitHub Apps, public packages, required two-factor sign-in | By hand, with a [checklist](#by-hand) |
 | `policy/`, `src/`, `actions/`, workflows | This repo, released through `stable` |
 | Cluster policy | The repo [`clusters`](https://github.com/poc-myci/clusters), later GitOps |
 
@@ -93,11 +93,11 @@ Leave `sha_pinning_required` off. It also applies to reusable workflows, so it w
 
 ### 4. Run it from GitHub Actions
 
-- [ ] Move the state to a remote backend with locking that accepts GitHub's OIDC tokens. See [decisions](#decisions-to-make).
-- [ ] Create a second GitHub App, `poc-myci-config`, with only the permissions that the plan needs. Its trust policy names `apply.yml` on `main` of `github-config`, so there is no stored key. `create-github-app-token` gets a token, and the provider reads it from `GITHUB_TOKEN`.
+- [ ] Move the state to S3, as step 1 of the [roadmap](roadmap.md) describes, and let `apply.yml` reach it through OIDC.
+- [ ] Create a second GitHub App, `poc-myci-config`, with only the permissions that the plan needs. Keep its key in AWS KMS, like that of `poc-myci-promoter`, with a role that trusts only `apply.yml` on `main` of `github-config`. The provider reads the token from `GITHUB_TOKEN`.
 - [ ] `check.yml`, on pull requests: format, validate and test. It gets no credentials. It exists since step 2, without the tests.
 - [ ] `apply.yml`, on `main`: plan, wait for approval in an environment, then apply exactly the plan that was approved.
-- [ ] `drift.yml`, every day: plan, run `scripts/org.sh` in check mode, and open an issue when anything differs. It also catches changes to `apps.yaml` that have not been applied. It needs a trust policy of its own.
+- [ ] `drift.yml`, every day: plan, run `scripts/org.sh` in check mode, and open an issue when anything differs. It also catches changes to `apps.yaml` that have not been applied. It needs a role of its own.
 
 *Done when* removing a reviewer by hand opens an issue within a day, and an apply restores the reviewer.
 
@@ -133,7 +133,7 @@ For each app:
 
 | Decision | Suggestion |
 | --- | --- |
-| Where the state lives, from step 4 | A storage bucket in the cloud you use already, reached through OIDC. Until then, a local file |
+| Where the state lives, from step 4 | S3 in the AWS account `poc-myci`. Until then, a local file |
 | Whether to continue after step 3 | Steps 0 to 3 prove the idea. Step 4 is worth it once more than one person changes the setup |
 
 ## Core configuration
