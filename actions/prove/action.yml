@@ -16,7 +16,7 @@ runs:
       with:
         environment: ${{ inputs.environment }}
         commit: ${{ inputs.commit }}
-        minutes: "45" # the longest tests take 30, and the app itself needs time to start
+        minutes: "60" # the longest tests take 30, a canary in prod about 10, and the app itself needs time to start
         token: ${{ github.token }}
     # The job still fails, so the next environment stays closed.
     - id: gitops

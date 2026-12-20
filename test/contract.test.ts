@@ -28,14 +28,17 @@ const envelope = '{"payload":"e30=","signatures":[{"sig":"a+/="}]}';
 
 describe.skipIf(!CLUSTERS)('the chart accepts a record', () => {
   it('without tests', () => {
-    expect(render(recordOf(promotion, true, envelope)).map(({ kind }) => kind).sort()).toEqual(['ConfigMap', 'Rollout', 'Service', 'Service']);
+    const kinds = render(recordOf(promotion, true, envelope)).map(({ kind }) => kind);
+    expect(kinds).toEqual(expect.arrayContaining(['ConfigMap', 'Rollout', 'Service']));
+    expect(kinds).not.toContain('Job');
   });
 
   it.each(['yes', 'a\nb "c" \'d\' # e', '{{ .Values.app }} {{args.url}}', `${'long '.repeat(40)}`.trim(), '1', 'a: b'])('and keeps the tests %j as they are', (run) => {
     const tested = { ...promotion, deploy: { ...promotion.deploy, postDeploy: { run, timeoutMinutes: 2 } } };
     const find = (kind: string) => render(recordOf(tested, true, envelope)).find((document) => document.kind === kind);
     expect(find('Job').spec.template.metadata.annotations['delivery/promotion']).toBe(envelope);
-    const { args } = find('Rollout').spec.strategy.blueGreen.prePromotionAnalysis;
+    const { blueGreen, canary } = find('Rollout').spec.strategy;
+    const { args } = blueGreen?.prePromotionAnalysis ?? canary.steps.find(({ analysis }: any) => analysis).analysis;
     expect(args).toContainEqual({ name: 'script', value: run });
     expect(args).toContainEqual({ name: 'seconds', value: '120' });
     expect(find('Job').spec.template.spec.containers[0].command).toEqual(['sh', '-c', run]);
