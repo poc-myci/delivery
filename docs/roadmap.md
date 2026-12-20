@@ -157,8 +157,7 @@ The first idea was an issue form in `gitops`. A workflow there cannot write to i
 - [ ] Require a check in `gitops` pull requests: a record must equal one that the platform wrote before. Nobody needs such a pull request for a rollback any more.
 - [x] Work with the rollback of step 12: Rollouts goes back by itself when a new version fails its tests. This step covers a version that users already reach.
 - [x] Retry a write to `gitops` after a conflict. Two apps that promote at the same moment can collide.
-- [ ] First finish step 11. The trust policies of `poc-myci-promoter` accept only `push`, so a rollback gets no token through them.
-- [ ] Try it in prod with `sample-app`, and check that the next release is refused until an approver allows it.
+- [x] Try it in prod with `sample-app`: users were back on the old release after 53 seconds. The next release was refused until an approver allowed it.
 
 *Done when* a rollback of prod takes less than five minutes from the request to a healthy pod, and the next merge does not undo it.
 
@@ -208,11 +207,13 @@ GitHub's trust policies for an App name one repo and one branch each, and an App
 
 - [x] Choose the cloud, the account and the region: AWS, an account of its own, `eu-west-2`.
 - [x] Write the role and the key in Terraform, in `aws/` of `github-config`. Keep them apart from the GitHub setup, so that one plan cannot change both.
-- [ ] Prove the trust before the key exists: `release.yml@stable` gets the role. A job of `hostile-app` does not, and neither does another branch of `release.yml`.
-- [ ] Create a new private key for the App, import it, and delete the local copy. A person does this by hand.
-- [ ] Let `promote` get its token through the key store, and revoke the token when the job ends.
+- [x] Prove the trust: `release.yml@stable` gets the role, and a job of `hostile-app` does not (`attack-signing-key`).
+- [ ] Show that another branch of `release.yml` is refused too.
+- [x] Create a new private key for the App, import it, and delete the local copy.
+- [x] Let `promote` get its token through the key store, and revoke the token when the job ends.
 - [x] Finish the first release of `second-app`. Its trust policy works.
-- [ ] Remove the trust policies after every app has released this way.
+- [x] Release every app this way.
+- [ ] By hand: remove the trust policies of `poc-myci-promoter`. Nothing uses them any more.
 
 *Done when* an app that nobody set up in the App or the cloud can promote, and each wrong caller is refused.
 

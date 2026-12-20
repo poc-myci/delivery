@@ -20,7 +20,7 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 | `apps/apps.yaml` | Which apps exist, with their repo, image, environments and approvers |
 | `policy/policy.yaml` | Limits for every app |
 | `src/` | The planner, the approval rules and the writing to the GitOps repo, in TypeScript |
-| `actions/` | `plan`, `authorship`, `handoff`, `record`, `outcome`, `restore` and `rollback` are built from `src/`. `scan`, `smoke`, `guard`, `gitops-token`, `promote` and `prove` are shell |
+| `actions/` | `plan`, `authorship`, `handoff`, `record`, `outcome`, `restore`, `rollback` and `hold` are built from `src/`. `scan`, `smoke`, `guard`, `gitops-token`, `promote` and `prove` are shell |
 | `.github/workflows/verify.yml` | Checks, builds, scans and smoke-tests an app. Holds no credential that can push, sign or deploy |
 | `.github/workflows/release.yml` | Verifies an app, publishes and signs its image, then promotes it to dev, staging and prod. Each opens only when the image works in the one before. After a failure, it puts the last good release back in `gitops` |
 | `.github/workflows/ci.yml` | Tests the platform, and runs `verify.yml` with the small app in `test/app` |
@@ -61,7 +61,7 @@ gh workflow run delivery.yml -R poc-myci/sample-app -f action="roll back" -f env
 ```
 
 - Without a commit, it goes to the last release that worked. The release must have a signed success in that environment. Nothing is built, and no second approval is needed.
-- The environment then takes no new releases, because the next merge would bring the bad change back. Once the fix is ready, an approver runs the workflow with `allow releases again`.
+- The environment then takes no new releases, because the next merge would bring the bad change back. Once the fix is ready, an approver runs the workflow with `allow releases again`, and then runs the failed jobs of the release again.
 - GitHub shows the button only to people who can write to the app's repo. So an approver needs that too.
 
 A version that fails its tests never reaches users, and needs no rollback.
@@ -70,9 +70,8 @@ A version that fails its tests never reaches users, and needs no rollback.
 
 1. The app team creates a public repo with its code, a `Dockerfile` and a `delivery.yaml`, and without workflow files. The `Dockerfile` ends with a user that is a number and not root, such as `USER 1000`.
 2. Add the app to `apps/apps.yaml` in a pull request. After merging, wait for CI on `main` and move `stable`.
-3. By hand: add a trust policy for the repo to the GitHub App `poc-myci-promoter`, as [the checklist](docs/terraform-plan.md#by-hand) describes.
-4. Plan and apply [`github-config`](https://github.com/poc-myci/github-config). It creates the environments, the workflow files and then the branch rule. The workflow file starts the first release.
-5. By hand: make the app's package public after that release, so that the cluster can read it. This cannot be undone.
+3. Plan and apply [`github-config`](https://github.com/poc-myci/github-config). It creates the environments, the workflow files and then the branch rule. The workflow file starts the first release.
+4. By hand: make the app's package public after that release, so that the cluster can read it. This cannot be undone.
 
 ## Develop
 
