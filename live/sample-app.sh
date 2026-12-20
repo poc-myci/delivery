@@ -9,7 +9,7 @@ users() {
   local i
   for i in {1..60}; do
     kube "$1" | jq -e --arg commit "$2" '.metadata.annotations["delivery/commit"] == $commit and .status.phase == "Healthy"
-      and .status.blueGreen.activeSelector == .status.currentPodHash' >/dev/null && { ok "$3"; return; }
+      and .status.stableRS == .status.currentPodHash' >/dev/null && { ok "$3"; return; }
     sleep 3
   done
   fail "$3: $1 does not run ${2:0:7}"
