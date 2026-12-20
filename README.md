@@ -69,7 +69,17 @@ smoke: { port: 8080, path: /health }
 postDeploy: # optional. Runs in the cluster from the app's own image, before users reach a new version
   run: node smoke/orders.js # APP_URL is the address of the new version. The image needs sh and timeout
   timeoutMinutes: 5 # optional
+runtime: # optional
+  replicas: { prod: 3 } # 1 in an environment without a number
+  resources: { cpu: 100m, memory: 128Mi }
+  env: # an environment's own values come on top of those for all
+    all: { LOG_LEVEL: info }
+    prod: { LOG_LEVEL: warn }
 ```
+
+Everything here is public, so `env` must hold no secrets. The limits are in `policy/policy.yaml`. The smoke test gets the variables for all environments, and the tests after a deploy get only `APP_URL`.
+
+The platform signs the settings with each promotion, so the approval for prod covers them. The cluster refuses a pod with other variables, or tests with another command.
 
 ## Roll back
 

@@ -3,3 +3,8 @@ maxChecks: 10
 defaultTimeoutMinutes: 10
 maxTimeoutMinutes: 30
 maxWaiverDays: 30 # for a critical vulnerability without a fix. See waivers in apps/apps.yaml
+# Per app and environment. The chart in the repo clusters allows at most 10 replicas.
+maxReplicas: 3
+maxCpuMillicores: 500
+maxMemoryMi: 512
+maxVariables: 50

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import type { GitHub } from '../src/github.ts';
-import { currentRelease, record, recordOf } from '../src/gitops.ts';
+import { currentRelease, envelopeOf, record, recordOf } from '../src/gitops.ts';
 import { promote as decide, type Request } from '../src/promotion.ts';
 
 const promote = (api: GitHub, request: Request) => decide(api, request, async () => new Set());
@@ -12,7 +12,7 @@ const request: Request = {
   environment: 'prod',
   image: 'ghcr.io/org/a',
   digest: `sha256:${'d'.repeat(64)}`,
-  deploy: { port: 8080, path: '/health' },
+  deploy: { port: 8080, path: '/health', runtime: { env: { all: { A: 'a' }, prod: { A: 'p' }, dev: { A: 'd' } } } },
   commit: sha('2'),
   runId: '7',
   runUrl: 'https://run',
@@ -53,6 +53,10 @@ const history = (overrides: Record<string, unknown> = {}) =>
   }).api;
 
 describe('a promotion', () => {
+  it('has the settings of its own environment, so that the signature covers them', async () => {
+    expect((await promote(history(), request)).deploy).toEqual({ port: 8080, path: '/health', replicas: 1, env: { A: 'p' } });
+  });
+
   it('names the authors of every change since the current release, and who approved', async () => {
     expect(await promote(history(), request)).toMatchObject({ authors: ['ben', 'cat', 'dan', 'eve'], approvers: ['ana'], commit: sha('2') });
   });
@@ -134,21 +138,21 @@ describe('a promotion', () => {
 });
 
 describe('the GitOps repo', () => {
-  const promotion = { app: 'a', environment: 'prod', image: 'i', digest: 'sha256:d', deploy: { port: 8080, path: '/health' }, commit: sha('2'), authors: [], approvers: ['ana'], run: 'https://run' };
+  const promotion = { app: 'a', environment: 'prod', image: 'i', digest: 'sha256:d', deploy: { port: 8080, path: '/health', replicas: 1, env: { A: 'yes' } }, commit: sha('2'), authors: [], approvers: ['ana'], run: 'https://run' };
   const path = '/repos/poc-myci/gitops/contents/releases/prod/a.yaml';
   const file = (content: string) => ({ content: Buffer.from(content).toString('base64'), sha: 'old' });
 
   it('remembers the commit of a release', async () => {
-    expect(await currentRelease(fake({ [path]: file(recordOf(promotion, true)) }).api, 'a', 'prod')).toEqual({ commit: sha('2'), run: 'https://run' });
+    expect(await currentRelease(fake({ [path]: file(recordOf(promotion, true, 'e')) }).api, 'a', 'prod')).toEqual({ commit: sha('2'), run: 'https://run' });
     expect(await currentRelease(fake({}).api, 'a', 'prod')).toBeUndefined();
     for (const bad of ['', '{}', 'commit: 2']) await expect(currentRelease(fake({ [path]: file(bad) }).api, 'a', 'prod')).rejects.toThrow('which commit');
   });
 
   it('says what runs, and not how', () => {
     const postDeploy = { run: 'test "$APP_URL"', timeoutMinutes: 2 };
-    const record = { version: 1, app: 'a', environment: 'prod', image: 'i@sha256:d', commit: sha('2'), run: 'https://run', port: 8080, path: '/health', first: false };
-    expect(parse(recordOf(promotion, false))).toEqual(record);
-    expect(parse(recordOf({ ...promotion, deploy: { ...promotion.deploy, postDeploy } }, true))).toEqual({ ...record, first: true, postDeploy });
+    const record = { version: 2, app: 'a', environment: 'prod', image: 'i@sha256:d', commit: sha('2'), run: 'https://run', port: 8080, path: '/health', first: false, replicas: 1, env: { A: 'yes' }, promotion: 'e' };
+    expect(parse(recordOf(promotion, false, 'e'))).toEqual(record);
+    expect(parse(recordOf({ ...promotion, deploy: { ...promotion.deploy, postDeploy } }, true, 'e'))).toEqual({ ...record, first: true, postDeploy });
   });
 
   it.each([
@@ -156,23 +160,33 @@ describe('the GitOps repo', () => {
     ['a release', { [path]: file('version: 1') }, false],
   ])('is the first version when the environment has %s: %s', async (_, files, first) => {
     const { api, puts } = fake(files);
-    await record(api, promotion);
-    expect(Buffer.from(puts[0]!.body.content as string, 'base64').toString()).toBe(recordOf(promotion, first));
+    await record(api, promotion, 'e');
+    expect(Buffer.from(puts[0]!.body.content as string, 'base64').toString()).toBe(recordOf(promotion, first, 'e'));
   });
 
   it('gets a commit that replaces only the version that was read', async () => {
     const { api, puts } = fake({ [path]: file('old') });
-    expect(await record(api, promotion)).toEqual({ changed: true, commit: 'new' });
+    expect(await record(api, promotion, 'e')).toEqual({ changed: true, commit: 'new' });
     expect(puts[0]!.body.sha).toBe('old');
     expect(puts[0]!.body.message).toContain('Approved by: ana');
   });
 
   it.each([true, false])('is left alone when the release is there already, as the first version: %s', async (first) => {
     const { api, puts } = fake({
-      [path]: file(recordOf(promotion, first)),
+      [path]: file(recordOf(promotion, first, 'signed in an earlier attempt')),
       '/repos/poc-myci/gitops/commits?path=releases/prod/a.yaml&per_page=1': [{ sha: 'before' }],
     });
-    expect(await record(api, promotion)).toEqual({ changed: false, commit: 'before' });
+    expect(await record(api, promotion, 'e')).toEqual({ changed: false, commit: 'before' });
     expect(puts).toEqual([]);
+  });
+
+  it('gets other settings of the same image', async () => {
+    const { api } = fake({ [path]: file(recordOf({ ...promotion, deploy: { ...promotion.deploy, env: {} } }, true, 'e')) });
+    expect((await record(api, promotion, 'e')).changed).toBe(true);
+  });
+
+  it('has the envelope in the form that the cluster hashes', () => {
+    const bundle = { mediaType: 'm', dsseEnvelope: { signatures: [{ sig: 's' }], payload: 'p', payloadType: 't' } };
+    expect(envelopeOf(`${JSON.stringify(bundle)}\n`)).toBe('{"payload":"p","payloadType":"t","signatures":[{"sig":"s"}]}');
   });
 });

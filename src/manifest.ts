@@ -21,6 +21,18 @@ const PostDeploy = z.strictObject({
   timeoutMinutes: z.number().int().positive().optional(),
 });
 
+const perEnvironment = <T extends z.ZodType>(value: T) => ({ dev: value.optional(), staging: value.optional(), prod: value.optional() });
+// No line breaks and the like, which the smoke test could not pass on.
+const Variables = z.record(z.string().regex(/^[A-Z][A-Z0-9_]*$/, 'must be uppercase letters, digits and underscores'), z.string().regex(/^\P{Cc}*$/u, 'must be one line').max(1000));
+const amount = (unit: string) => z.string().regex(new RegExp(`^[1-9]\\d{0,5}${unit}$`), `must be a whole number and ${unit}, such as 100${unit}`);
+
+/** How the app runs. The approval of a release covers it. It is public, so nothing in it may be secret. */
+const Runtime = z.strictObject({
+  replicas: z.strictObject(perEnvironment(z.number().int().min(1))).optional(),
+  resources: z.strictObject({ cpu: amount('m'), memory: amount('Mi') }).optional(),
+  env: z.strictObject({ all: Variables.optional(), ...perEnvironment(Variables) }).optional(),
+});
+
 /**
  * What an app team may write in delivery.yaml. The objects are strict: something that the
  * platform does not support, or decides itself, is an error. Ignoring it would mislead.
@@ -29,18 +41,27 @@ const Manifest = z.strictObject({
   checks: z.array(Check).min(1),
   smoke: Smoke,
   postDeploy: PostDeploy.optional(),
+  runtime: Runtime.optional(),
 });
 
 export type Manifest = z.infer<typeof Manifest>;
 
 export function parseManifest(yaml: string, policy: Policy): Manifest {
-  const schema = Manifest.superRefine(({ checks, postDeploy }, ctx) => {
+  const schema = Manifest.superRefine(({ checks, postDeploy, runtime = {} }, ctx) => {
     if (checks.length > policy.maxChecks) {
       ctx.addIssue({ code: 'custom', path: ['checks'], message: `at most ${policy.maxChecks} checks are allowed` });
     }
     if ((postDeploy?.timeoutMinutes ?? 0) > policy.maxTimeoutMinutes) {
       ctx.addIssue({ code: 'custom', path: ['postDeploy', 'timeoutMinutes'], message: `at most ${policy.maxTimeoutMinutes} minutes are allowed` });
     }
+    const limit = (path: string[], value: number, max: number, unit: string) => {
+      if (value > max) ctx.addIssue({ code: 'custom', path: ['runtime', ...path], message: `at most ${max}${unit} is allowed` });
+    };
+    for (const [environment, count] of Object.entries(runtime.replicas ?? {})) limit(['replicas', environment], count ?? 0, policy.maxReplicas, '');
+    limit(['resources', 'cpu'], Number.parseInt(runtime.resources?.cpu ?? '0'), policy.maxCpuMillicores, 'm');
+    limit(['resources', 'memory'], Number.parseInt(runtime.resources?.memory ?? '0'), policy.maxMemoryMi, 'Mi');
+    const { env = {} } = runtime;
+    for (const [environment, variables] of Object.entries(env)) limit(['env', environment], Object.keys(variables ?? {}).length, policy.maxVariables, ' variables');
     const seen = new Set<string>();
     checks.forEach(({ name, timeoutMinutes = 0 }, i) => {
       if (seen.has(name)) ctx.addIssue({ code: 'custom', path: ['checks', i, 'name'], message: `duplicate name "${name}"` });

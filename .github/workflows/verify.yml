@@ -103,6 +103,7 @@ jobs:
           image-file: image.tar
           port: ${{ fromJSON(needs.plan.outputs.smoke).port }}
           path: ${{ fromJSON(needs.plan.outputs.smoke).path }}
+          env: ${{ toJSON(fromJSON(needs.plan.outputs.smoke).env) }}
 
   passed: # the one check that branch rules require. GitHub counts a skipped job as passed, so this one always runs
     needs: [plan, checks, build, scan, smoke]

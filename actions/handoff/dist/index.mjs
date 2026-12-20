@@ -27321,6 +27321,13 @@ function cleanMerges(url3, token) {
   };
 }
 
+// src/plan.ts
+function settingsOf({ runtime, ...basics }, environment) {
+  const { replicas, resources, env: env2 } = runtime;
+  const name = environment;
+  return { ...basics, replicas: replicas?.[name] ?? 1, ...resources && { resources }, env: { ...env2?.all, ...env2?.[name] } };
+}
+
 // src/promotion.ts
 var PROTECTED = ["prod"];
 var MAX_COMMITS = 250;
@@ -27393,7 +27400,7 @@ async function promote(api, request, cleanMerges2) {
   }
   const authors = authorsOf(changed, await cleanMerges2(changed.flatMap(({ commit: commit2, pulls }) => [commit2, ...pulls.flatMap(({ commits: commits2 }) => commits2)])));
   const approvers = PROTECTED.includes(environment) ? approversOf(environment, app.approvers, authors, await api.get(`/repos/${app.repo}/actions/runs/${runId}/approvals`)) : [];
-  return { app: app.app, environment, image, digest, deploy, commit, authors, approvers, run: runUrl };
+  return { app: app.app, environment, image, digest, deploy: settingsOf(deploy, environment), commit, authors, approvers, run: runUrl };
 }
 
 // src/rollback.ts

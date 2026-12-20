@@ -2,7 +2,7 @@ import { approversOf, authorsOf, type Commit, type MergedPull, type Review } fro
 import type { GitHub } from './github.ts';
 import type { Current } from './gitops.ts';
 import type { CleanMerges } from './merges.ts';
-import type { Deploy } from './plan.ts';
+import { settingsOf, type Deploy, type Settings } from './plan.ts';
 import type { App } from './registry.ts';
 import { InputError } from './schema.ts';
 
@@ -13,7 +13,7 @@ export interface Promotion {
   environment: string;
   image: string;
   digest: string;
-  deploy: Deploy;
+  deploy: Settings;
   commit: string;
   authors: string[];
   /** Empty for an environment that needs no approval. */
@@ -124,5 +124,5 @@ export async function promote(api: GitHub, request: Request, cleanMerges: CleanM
   const approvers = PROTECTED.includes(environment)
     ? approversOf(environment, app.approvers, authors, await api.get<Review[]>(`/repos/${app.repo}/actions/runs/${runId}/approvals`))
     : [];
-  return { app: app.app, environment, image, digest, deploy, commit, authors, approvers, run: runUrl };
+  return { app: app.app, environment, image, digest, deploy: settingsOf(deploy, environment), commit, authors, approvers, run: runUrl };
 }

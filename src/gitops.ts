@@ -4,7 +4,7 @@ import type { Promotion } from './promotion.ts';
 
 export const GITOPS_REPO = 'poc-myci/gitops';
 /** The form of a record. The chart in the repo clusters refuses one that it does not know. */
-const VERSION = 1;
+const VERSION = 2;
 
 export const pathOf = (app: string, environment: string): string => `releases/${environment}/${app}.yaml`;
 
@@ -36,23 +36,38 @@ export async function currentRelease(api: GitHub, app: string, environment: stri
 
 /**
  * What an environment should run. The chart in the repo clusters decides how.
+ * The cluster compares the pod with the envelope, which is the promotion with its signature.
  * "first" is for the chart: Argo Rollouts does not test the first version, which has nothing to replace.
  */
-export function recordOf({ app, environment, image, digest, deploy, commit, run }: Promotion, first: boolean): string {
-  const { port, path, postDeploy } = deploy;
-  const record = { version: VERSION, app, environment, image: `${image}@${digest}`, commit, run, port, path, first, ...(postDeploy && { postDeploy }) };
+export function recordOf({ app, environment, image, digest, deploy, commit, run }: Promotion, first: boolean, envelope: string): string {
+  const record = { version: VERSION, app, environment, image: `${image}@${digest}`, commit, run, first, ...deploy, promotion: envelope };
   // Helm reads YAML 1.1, where a plain "yes" is not a text.
   return `# Written by the delivery platform. To roll back, run the workflow "delivery" of the app by hand.\n${stringify(record, { version: '1.1', lineWidth: 0 })}`;
 }
 
+/**
+ * The signed part of a bundle from actions/attest. The cluster knows it by the hash of exactly this text: see policy.yaml
+ * in the repo clusters.
+ */
+export function envelopeOf(bundle: string): string {
+  const { payload, payloadType, signatures } = JSON.parse(bundle).dsseEnvelope;
+  return JSON.stringify({ payload, payloadType, signatures });
+}
+
+/** What a record says, without what differs when the same release runs again: its signature, and whether it is the first. */
+const meaning = (text: string): string => {
+  const { promotion: _, first: __, ...rest } = parse(text) ?? {};
+  return JSON.stringify(rest);
+};
+
 /** Returns the commit that has the release. GitHub refuses the write when the file has changed since it was read. */
-export async function record(api: GitHub, promotion: Promotion): Promise<{ changed: boolean; commit: string }> {
+export async function record(api: GitHub, promotion: Promotion, envelope: string): Promise<{ changed: boolean; commit: string }> {
   const { app, environment, digest, approvers, run } = promotion;
   const file = await read(api, app, environment);
-  const content = recordOf(promotion, !file);
+  const content = recordOf(promotion, !file, envelope);
   const path = pathOf(app, environment);
   // A first release that runs again is still the first, so that it cannot get past its tests.
-  if (file && [content, recordOf(promotion, true)].includes(textOf(file))) {
+  if (file && meaning(content) === meaning(textOf(file))) {
     const [latest] = await api.get<{ sha: string }[]>(`/repos/${GITOPS_REPO}/commits?path=${path}&per_page=1`);
     if (!latest) throw new Error(`${path} has no history`);
     return { changed: false, commit: latest.sha };

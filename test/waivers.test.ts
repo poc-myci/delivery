@@ -3,7 +3,7 @@ import type { Policy } from '../src/policy.ts';
 import { parseRegistry } from '../src/registry.ts';
 import { activeWaivers } from '../src/waivers.ts';
 
-const policy: Policy = { maxChecks: 1, defaultTimeoutMinutes: 1, maxTimeoutMinutes: 1, maxWaiverDays: 30 };
+const policy: Policy = { maxChecks: 1, defaultTimeoutMinutes: 1, maxTimeoutMinutes: 1, maxWaiverDays: 30, maxReplicas: 3, maxCpuMillicores: 500, maxMemoryMi: 512, maxVariables: 50 };
 const appWith = (waiver: object) =>
   parseRegistry(JSON.stringify({ apps: [{ app: 'a', repo: 'org/a', repositoryId: 1, image: 'ghcr.io/org/a', environments: ['dev'], approvers: [], waivers: [waiver] }] }))[0]!;
 const waiver = { id: 'CVE-2026-12345', owner: 'ana', reason: 'The app never parses XML', until: '2026-12-20' };

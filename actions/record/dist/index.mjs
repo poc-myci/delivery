@@ -7369,6 +7369,9 @@ var require_dist = __commonJS({
   }
 });
 
+// src/record-action.ts
+import { readFileSync as readFileSync2 } from "node:fs";
+
 // src/action.ts
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -27203,22 +27206,29 @@ function github(token, api, request = fetch, pauseMs = 1e3) {
 // src/gitops.ts
 var import_yaml2 = __toESM(require_dist(), 1);
 var GITOPS_REPO = "poc-myci/gitops";
-var VERSION = 1;
+var VERSION = 2;
 var pathOf = (app, environment) => `releases/${environment}/${app}.yaml`;
 var read = (api, app, environment) => api.find(`/repos/${GITOPS_REPO}/contents/${pathOf(app, environment)}`);
 var textOf = (file2) => Buffer.from(file2.content, "base64").toString();
-function recordOf({ app, environment, image, digest, deploy, commit, run }, first) {
-  const { port, path, postDeploy } = deploy;
-  const record3 = { version: VERSION, app, environment, image: `${image}@${digest}`, commit, run, port, path, first, ...postDeploy && { postDeploy } };
+function recordOf({ app, environment, image, digest, deploy, commit, run }, first, envelope) {
+  const record3 = { version: VERSION, app, environment, image: `${image}@${digest}`, commit, run, first, ...deploy, promotion: envelope };
   return `# Written by the delivery platform. To roll back, run the workflow "delivery" of the app by hand.
 ${(0, import_yaml2.stringify)(record3, { version: "1.1", lineWidth: 0 })}`;
 }
-async function record2(api, promotion) {
+function envelopeOf(bundle) {
+  const { payload, payloadType, signatures } = JSON.parse(bundle).dsseEnvelope;
+  return JSON.stringify({ payload, payloadType, signatures });
+}
+var meaning = (text) => {
+  const { promotion: _, first: __, ...rest } = (0, import_yaml2.parse)(text) ?? {};
+  return JSON.stringify(rest);
+};
+async function record2(api, promotion, envelope) {
   const { app, environment, digest, approvers, run } = promotion;
   const file2 = await read(api, app, environment);
-  const content = recordOf(promotion, !file2);
+  const content = recordOf(promotion, !file2, envelope);
   const path = pathOf(app, environment);
-  if (file2 && [content, recordOf(promotion, true)].includes(textOf(file2))) {
+  if (file2 && meaning(content) === meaning(textOf(file2))) {
     const [latest] = await api.get(`/repos/${GITOPS_REPO}/commits?path=${path}&per_page=1`);
     if (!latest) throw new Error(`${path} has no history`);
     return { changed: false, commit: latest.sha };
@@ -27238,7 +27248,7 @@ Run: ${run}`,
 // src/record-action.ts
 await runAction("Promotion", async () => {
   const promotion = JSON.parse(input2("promotion"));
-  const { changed, commit } = await record2(github(input2("token"), env("GITHUB_API_URL")), promotion);
+  const { changed, commit } = await record2(github(input2("token"), env("GITHUB_API_URL")), promotion, envelopeOf(readFileSync2(input2("bundle"), "utf8")));
   setOutputs({ commit });
   const { app, environment, digest, approvers } = promotion;
   addSummary(`### ${app} \u2192 ${environment}

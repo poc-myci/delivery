@@ -15,29 +15,40 @@ const promotion = {
   environment: 'prod',
   image: 'ghcr.io/poc-myci/a',
   digest: `sha256:${'d'.repeat(64)}`,
-  deploy: { port: 8080, path: '/' },
+  deploy: { port: 8080, path: '/', replicas: 2, resources: { cpu: '100m', memory: '128Mi' }, env: { A: 'yes', B: 'a "b" <c> {{ .Values.app }}' } },
   commit: 'c'.repeat(40),
   authors: [],
   approvers: [],
   run: 'https://github.com/poc-myci/a/actions/runs/1',
 };
 
+const envelope = '{"payload":"e30=","signatures":[{"sig":"a+/="}]}';
+
 describe.skipIf(!CLUSTERS)('the chart accepts a record', () => {
   it('without tests', () => {
-    expect(render(recordOf(promotion, true)).map(({ kind }) => kind).sort()).toEqual(['ConfigMap', 'Rollout', 'Service', 'Service']);
+    expect(render(recordOf(promotion, true, envelope)).map(({ kind }) => kind).sort()).toEqual(['ConfigMap', 'Rollout', 'Service', 'Service']);
   });
 
   it.each(['yes', 'a\nb "c" \'d\' # e', '{{ .Values.app }} {{args.url}}', `${'long '.repeat(40)}`.trim(), '1', 'a: b'])('and keeps the tests %j as they are', (run) => {
     const tested = { ...promotion, deploy: { ...promotion.deploy, postDeploy: { run, timeoutMinutes: 2 } } };
-    const find = (kind: string) => render(recordOf(tested, true)).find((document) => document.kind === kind);
+    const find = (kind: string) => render(recordOf(tested, true, envelope)).find((document) => document.kind === kind);
+    expect(find('Job').spec.template.metadata.annotations['delivery/promotion']).toBe(envelope);
     const { args } = find('Rollout').spec.strategy.blueGreen.prePromotionAnalysis;
     expect(args).toContainEqual({ name: 'script', value: run });
     expect(args).toContainEqual({ name: 'seconds', value: '120' });
     expect(find('Job').spec.template.spec.containers[0].command).toEqual(['sh', '-c', run]);
   });
 
+  it('with the settings and the signed promotion as they are', () => {
+    const { replicas, template } = render(recordOf(promotion, false, envelope)).find(({ kind }) => kind === 'Rollout').spec;
+    expect(replicas).toBe(2);
+    expect(template.metadata.annotations['delivery/promotion']).toBe(envelope);
+    expect(template.spec.containers[0].env).toEqual([{ name: 'A', value: 'yes' }, { name: 'B', value: 'a "b" <c> {{ .Values.app }}' }]);
+    expect(template.spec.containers[0].resources).toEqual({ requests: { cpu: '100m', memory: '128Mi' }, limits: { memory: '128Mi' } });
+  });
+
   it.each(['0'.repeat(40), `1e${'2'.repeat(38)}`, '1'.repeat(40)])('of the commit %s', (commit) => {
-    const rollout = render(recordOf({ ...promotion, commit }, false)).find(({ kind }) => kind === 'Rollout');
+    const rollout = render(recordOf({ ...promotion, commit }, false, envelope)).find(({ kind }) => kind === 'Rollout');
     expect(rollout.metadata.annotations['delivery/commit']).toBe(commit);
   });
 });

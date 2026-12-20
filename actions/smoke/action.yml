@@ -4,6 +4,7 @@ inputs:
   image-file: { description: "The image, as an OCI archive", required: true }
   port: { description: The port that the app listens on, required: true }
   path: { description: The path that answers when the app is healthy, required: true }
+  env: { description: "The app's environment variables, as JSON", required: true }
 runs:
   using: composite
   steps:
@@ -12,6 +13,7 @@ runs:
         IMAGE_FILE: ${{ inputs.image-file }}
         PORT: ${{ inputs.port }}
         HEALTH_PATH: ${{ inputs.path }}
+        VARIABLES: ${{ inputs.env }}
       run: |
         skopeo copy --quiet "oci-archive:$IMAGE_FILE" docker-daemon:smoke:test
         # The cluster refuses other images, and says so only after the release has started.
@@ -20,7 +22,8 @@ runs:
           echo "::error title=Smoke test::The image must name its user by a number that is not 0, such as USER 1000 in the Dockerfile."
           exit 1
         fi
-        docker run --detach --name smoke --publish "127.0.0.1::$PORT" smoke:test
+        jq -r 'to_entries[] | "\(.key)=\(.value)"' <<< "$VARIABLES" > variables
+        docker run --detach --name smoke --env-file variables --publish "127.0.0.1::$PORT" smoke:test
         address=$(docker port smoke "$PORT" || true)
         for attempt in $(seq 30); do
           if [ -n "$address" ] && curl --fail --silent --output /dev/null --max-time 2 "http://$address$HEALTH_PATH"; then

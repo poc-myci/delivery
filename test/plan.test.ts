@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseManifest } from '../src/manifest.ts';
-import { plan } from '../src/plan.ts';
+import { plan, settingsOf } from '../src/plan.ts';
 import { parsePolicy } from '../src/policy.ts';
 import { findApp, parseRegistry } from '../src/registry.ts';
 
-const policy = { maxChecks: 2, defaultTimeoutMinutes: 10, maxTimeoutMinutes: 30, maxWaiverDays: 30 };
+const policy = { maxChecks: 2, defaultTimeoutMinutes: 10, maxTimeoutMinutes: 30, maxWaiverDays: 30, maxReplicas: 3, maxCpuMillicores: 500, maxMemoryMi: 512, maxVariables: 2 };
 const manifest = (checks: string, smoke = '{ port: 8080, path: /health }') => `checks: ${checks}\nsmoke: ${smoke}`;
 const unit = '{ name: unit, image: "node:22", run: npm test }';
 
@@ -22,8 +22,8 @@ it('plans the checks of the manifest, with what the platform decided', () => {
     path: '.',
     environments: ['dev', 'staging'],
     checks: [{ name: 'unit', image: 'node:22', run: 'npm test', timeoutMinutes: 10 }],
-    smoke: { port: 8080, path: '/health' },
-    deploy: { port: 8080, path: '/health' },
+    smoke: { port: 8080, path: '/health', env: {} },
+    deploy: { port: 8080, path: '/health', runtime: {} },
   });
 });
 
@@ -33,7 +33,18 @@ it('plans the tests after a deploy, with a limit on their time', () => {
   expect(planned.deploy.postDeploy).toEqual({ run: 'npm run orders', timeoutMinutes: 10 });
 });
 
+it('plans the settings of each environment', () => {
+  const [app] = registry(entry({}));
+  const runtime = '{ replicas: { prod: 3 }, resources: { cpu: 100m, memory: 128Mi }, env: { all: { A: a, B: "1" }, prod: { B: "2" } } }';
+  const { deploy, smoke } = plan(app!, parseManifest(`${manifest(`[${unit}]`)}\nruntime: ${runtime}`, policy), policy);
+  expect(settingsOf(deploy, 'dev')).toEqual({ port: 8080, path: '/health', replicas: 1, resources: { cpu: '100m', memory: '128Mi' }, env: { A: 'a', B: '1' } });
+  expect(settingsOf(deploy, 'prod')).toMatchObject({ replicas: 3, env: { A: 'a', B: '2' } });
+  expect(smoke.env).toEqual({ A: 'a', B: '1' });
+});
+
 describe('a manifest is refused', () => {
+  const withRuntime = (runtime: string) => `${manifest(`[${unit}]`)}\nruntime: ${runtime}`;
+
   it.each([
     ['without checks', manifest('[]'), 'checks'],
     ['with too many checks', manifest('[{name: a, image: i, run: r}, {name: b, image: i, run: r}, {name: c, image: i, run: r}]'), 'at most 2 checks'],
@@ -43,6 +54,16 @@ describe('a manifest is refused', () => {
     ['with tests after a deploy that take too long', `${manifest(`[${unit}]`)}\npostDeploy: { run: r, timeoutMinutes: 31 }`, 'at most 30 minutes'],
     ['with a smoke path that leaves the app', manifest(`[${unit}]`, '{ port: 8080, path: "@evil.example/" }'), 'must start with'],
     ['with something that the platform decides', `${manifest(`[${unit}]`)}\nenvironments: [prod]`, 'environments'],
+    ['with too many replicas', withRuntime('{ replicas: { prod: 4 } }'), 'at most 3'],
+    ['with no replicas', withRuntime('{ replicas: { prod: 0 } }'), 'replicas'],
+    ['with too much processor', withRuntime('{ resources: { cpu: 501m, memory: 1Mi } }'), 'at most 500m'],
+    ['with too much memory', withRuntime('{ resources: { cpu: 1m, memory: 513Mi } }'), 'at most 512Mi'],
+    ['with memory in another unit', withRuntime('{ resources: { cpu: 1m, memory: 1Gi } }'), 'such as 100Mi'],
+    ['with too many variables', withRuntime('{ env: { dev: { A: a, B: b, C: c } } }'), 'at most 2 variables'],
+    ['with a variable that is a number', withRuntime('{ env: { all: { A: 1 } } }'), 'expected string'],
+    ['with a variable of two lines', withRuntime('{ env: { all: { A: "a\\nB=b" } } }'), 'one line'],
+    ['with a variable in lowercase', withRuntime('{ env: { all: { a: b } } }'), 'runtime.env.all'],
+    ['with settings for an unknown environment', withRuntime('{ env: { test: { A: a } } }'), 'test'],
     ['that is not YAML', 'checks: [', 'not valid YAML'],
     ['that is empty', '', 'not valid'],
   ])('%s', (_, yaml, message) => {

@@ -27200,19 +27200,36 @@ var PostDeploy = external_exports.strictObject({
   run: external_exports.string().trim().min(1).max(1e4),
   timeoutMinutes: external_exports.number().int().positive().optional()
 });
+var perEnvironment = (value) => ({ dev: value.optional(), staging: value.optional(), prod: value.optional() });
+var Variables = external_exports.record(external_exports.string().regex(/^[A-Z][A-Z0-9_]*$/, "must be uppercase letters, digits and underscores"), external_exports.string().regex(new RegExp("^\\P{Cc}*$", "u"), "must be one line").max(1e3));
+var amount = (unit) => external_exports.string().regex(new RegExp(`^[1-9]\\d{0,5}${unit}$`), `must be a whole number and ${unit}, such as 100${unit}`);
+var Runtime = external_exports.strictObject({
+  replicas: external_exports.strictObject(perEnvironment(external_exports.number().int().min(1))).optional(),
+  resources: external_exports.strictObject({ cpu: amount("m"), memory: amount("Mi") }).optional(),
+  env: external_exports.strictObject({ all: Variables.optional(), ...perEnvironment(Variables) }).optional()
+});
 var Manifest = external_exports.strictObject({
   checks: external_exports.array(Check).min(1),
   smoke: Smoke,
-  postDeploy: PostDeploy.optional()
+  postDeploy: PostDeploy.optional(),
+  runtime: Runtime.optional()
 });
 function parseManifest(yaml, policy) {
-  const schema = Manifest.superRefine(({ checks, postDeploy }, ctx) => {
+  const schema = Manifest.superRefine(({ checks, postDeploy, runtime = {} }, ctx) => {
     if (checks.length > policy.maxChecks) {
       ctx.addIssue({ code: "custom", path: ["checks"], message: `at most ${policy.maxChecks} checks are allowed` });
     }
     if ((postDeploy?.timeoutMinutes ?? 0) > policy.maxTimeoutMinutes) {
       ctx.addIssue({ code: "custom", path: ["postDeploy", "timeoutMinutes"], message: `at most ${policy.maxTimeoutMinutes} minutes are allowed` });
     }
+    const limit = (path, value, max, unit) => {
+      if (value > max) ctx.addIssue({ code: "custom", path: ["runtime", ...path], message: `at most ${max}${unit} is allowed` });
+    };
+    for (const [environment, count] of Object.entries(runtime.replicas ?? {})) limit(["replicas", environment], count ?? 0, policy.maxReplicas, "");
+    limit(["resources", "cpu"], Number.parseInt(runtime.resources?.cpu ?? "0"), policy.maxCpuMillicores, "m");
+    limit(["resources", "memory"], Number.parseInt(runtime.resources?.memory ?? "0"), policy.maxMemoryMi, "Mi");
+    const { env: env2 = {} } = runtime;
+    for (const [environment, variables] of Object.entries(env2)) limit(["env", environment], Object.keys(variables ?? {}).length, policy.maxVariables, " variables");
     const seen = /* @__PURE__ */ new Set();
     checks.forEach(({ name, timeoutMinutes = 0 }, i) => {
       if (seen.has(name)) ctx.addIssue({ code: "custom", path: ["checks", i, "name"], message: `duplicate name "${name}"` });
@@ -27226,15 +27243,21 @@ function parseManifest(yaml, policy) {
 }
 
 // src/plan.ts
-function plan({ app, image, path, environments }, { checks, smoke, postDeploy }, policy) {
+function settingsOf({ runtime, ...basics }, environment) {
+  const { replicas, resources, env: env2 } = runtime;
+  const name = environment;
+  return { ...basics, replicas: replicas?.[name] ?? 1, ...resources && { resources }, env: { ...env2?.all, ...env2?.[name] } };
+}
+function plan({ app, image, path, environments }, { checks, smoke, postDeploy, runtime = {} }, policy) {
   return {
     app,
     image,
     path,
     environments,
     checks: checks.map((check2) => ({ timeoutMinutes: policy.defaultTimeoutMinutes, ...check2 })),
-    smoke,
-    deploy: { ...smoke, ...postDeploy && { postDeploy: { timeoutMinutes: policy.defaultTimeoutMinutes, ...postDeploy } } }
+    smoke: { ...smoke, env: runtime.env?.all ?? {} },
+    // it runs in no environment
+    deploy: { ...smoke, runtime, ...postDeploy && { postDeploy: { timeoutMinutes: policy.defaultTimeoutMinutes, ...postDeploy } } }
   };
 }
 
@@ -27243,7 +27266,11 @@ var Policy = external_exports.strictObject({
   maxChecks: external_exports.number().int().positive(),
   defaultTimeoutMinutes: external_exports.number().int().positive(),
   maxTimeoutMinutes: external_exports.number().int().positive(),
-  maxWaiverDays: external_exports.number().int().positive()
+  maxWaiverDays: external_exports.number().int().positive(),
+  maxReplicas: external_exports.number().int().positive(),
+  maxCpuMillicores: external_exports.number().int().positive(),
+  maxMemoryMi: external_exports.number().int().positive(),
+  maxVariables: external_exports.number().int().positive()
 });
 var parsePolicy = (yaml) => parseWith(Policy, yaml, "policy/policy.yaml");
 
@@ -27278,6 +27305,10 @@ var summary = ({ app, checks, environments, deploy }, waivers) => `### Plan for 
 | Then | build, scan, smoke test |
 | Vulnerabilities that the scan leaves out | ${waivers.join(", ") || "none"} |
 | Environments | ${environments.join(" \u2192 ") || "none"} |
+| Settings | ${environments.map((name) => {
+  const { replicas, env: env2 } = settingsOf(deploy, name);
+  return `${name}: ${replicas} \xD7 with ${Object.keys(env2).join(", ") || "no variables"}`;
+}).join("<br>") || "none"} |
 | After each deploy | ${deploy.postDeploy ? "post-deployment tests" : "nothing"} |
 `;
 await runAction("Plan", () => {
