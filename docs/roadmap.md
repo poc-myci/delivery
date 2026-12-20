@@ -44,7 +44,7 @@ runtime:
 - [x] Sign the settings and the `postDeploy` command with the promotion, so that the approval covers them.
 - [x] Add `runtime` to the strict schema, with limits in `policy.yaml`, to the release record and to the chart.
 - [x] Roll it out: the clusters first, then `stable`, then `sample-app`.
-- [ ] After that, refuse pods without a signed promotion. Releases from before do not have one, and cannot be rolled back to any more.
+- [x] After that, refuse pods without a signed promotion. Releases from before do not have one, and cannot be rolled back to any more.
 - Secrets wait until an app needs one. Then name them in `delivery.yaml`, and keep the values in a secret store.
 
 *Done when* `sample-app` runs with a setting that differs between dev and prod, and the cluster refuses a setting that nobody signed.

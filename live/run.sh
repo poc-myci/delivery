@@ -4,7 +4,7 @@ set -uo pipefail
 cd "$(dirname "$0")"
 for tool in gh git jq kubectl; do command -v $tool >/dev/null || { echo "$tool is missing"; exit 1; }; done
 echo "stable is at $(gh api repos/poc-myci/delivery/commits/stable --jq '.sha[0:7] + " " + (.commit.message | split("\n")[0])')"
-{ ./releases.sh && ./hotfix.sh && ./branches.sh; } > >(sed -u 's/^/releases  /') 2>&1 & # not a pipe, which would hide a failure
+{ ./releases.sh && ./hotfix.sh && ./branches.sh && ./stale.sh; } > >(sed -u 's/^/releases  /') 2>&1 & # not a pipe, which would hide a failure
 releases=$!
 ./attacks.sh > >(sed -u 's/^/attacks   /') 2>&1 & # not a pipe, which would hide a failure
 attacks=$!
