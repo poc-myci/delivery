@@ -57,8 +57,8 @@ jobs:
           RUN: ${{ matrix.check.run }}
         run: docker run --rm --volume "$PWD/$APP_PATH:/src" --workdir /src "$IMAGE" sh -c "$RUN"
 
-  build: # app code: a Dockerfile can run anything
-    needs: [plan, checks]
+  build: # app code: a Dockerfile can run anything. It does not wait for the checks, but nothing is published unless they pass
+    needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
@@ -96,8 +96,8 @@ jobs:
         uses: $/actions/scan
         with: { image-file: image.tar, digest: "${{ needs.build.outputs.digest }}", waivers: "${{ needs.plan.outputs.waivers }}" }
 
-  smoke: # app code: starts the image
-    needs: [plan, scan]
+  smoke: # app code: starts the image. Runs next to the scan
+    needs: [plan, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

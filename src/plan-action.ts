@@ -30,7 +30,7 @@ const summary = ({ app, checks, environments, deploy }: Plan, waivers: string[])
 | | |
 | --- | --- |
 | Checks | ${checks.map(({ name }) => name).join(', ')} |
-| Then | build, scan, smoke test |
+| Also | build, scan, smoke test |
 | Vulnerabilities that the scan leaves out | ${waivers.join(', ') || 'none'} |
 | Environments | ${environments.join(' → ') || 'none'} |
 | Settings | ${environments.map((name) => {
