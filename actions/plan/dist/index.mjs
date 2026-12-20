@@ -27123,6 +27123,14 @@ var App = external_exports.strictObject({
   image: external_exports.string().regex(/^ghcr\.io\/[a-z0-9-]+\/[a-z0-9-]+$/),
   environments: external_exports.array(external_exports.enum(ENVIRONMENTS)),
   approvers: external_exports.array(external_exports.string().min(1)),
+  waivers: external_exports.array(
+    external_exports.strictObject({
+      id: external_exports.string().regex(/^(CVE-\d{4}-\d{4,}|GHSA(-[0-9a-z]{4}){3})$/, "must be the ID that the scan shows"),
+      owner: external_exports.string().min(1),
+      reason: external_exports.string().min(10, "must say why the app can run with it"),
+      until: external_exports.iso.date()
+    })
+  ).optional(),
   baseline: external_exports.string().regex(/^[0-9a-f]{40}$/, "must be a full commit ID").optional()
 }).superRefine(({ environments, approvers }, ctx) => {
   if (environments.some((name, i) => name !== ENVIRONMENTS[i])) {
@@ -27234,9 +27242,19 @@ function plan({ app, image, path, environments }, { checks, smoke, postDeploy },
 var Policy = external_exports.strictObject({
   maxChecks: external_exports.number().int().positive(),
   defaultTimeoutMinutes: external_exports.number().int().positive(),
-  maxTimeoutMinutes: external_exports.number().int().positive()
+  maxTimeoutMinutes: external_exports.number().int().positive(),
+  maxWaiverDays: external_exports.number().int().positive()
 });
 var parsePolicy = (yaml) => parseWith(Policy, yaml, "policy/policy.yaml");
+
+// src/waivers.ts
+var DAY = 864e5;
+function activeWaivers({ app, waivers = [] }, { maxWaiverDays }, today) {
+  const active = waivers.filter(({ until }) => until >= today);
+  const long = active.find(({ until }) => (Date.parse(until) - Date.parse(today)) / DAY > maxWaiverDays);
+  if (long) throw new InputError(`The waiver of ${app} for ${long.id} ends on ${long.until}. A waiver lasts at most ${maxWaiverDays} days.`);
+  return active.map(({ id }) => id);
+}
 
 // src/plan-action.ts
 var MAX_MANIFEST_BYTES = 1e5;
@@ -27252,12 +27270,13 @@ function readManifest(workspace, path) {
   if (stat.size > MAX_MANIFEST_BYTES) throw new InputError("delivery.yaml is too large.");
   return readFileSync2(file2, "utf8");
 }
-var summary = ({ app, checks, environments, deploy }) => `### Plan for ${app}
+var summary = ({ app, checks, environments, deploy }, waivers) => `### Plan for ${app}
 
 | | |
 | --- | --- |
 | Checks | ${checks.map(({ name }) => name).join(", ")} |
 | Then | build, scan, smoke test |
+| Vulnerabilities that the scan leaves out | ${waivers.join(", ") || "none"} |
 | Environments | ${environments.join(" \u2192 ") || "none"} |
 | After each deploy | ${deploy.postDeploy ? "post-deployment tests" : "nothing"} |
 `;
@@ -27265,7 +27284,8 @@ await runAction("Plan", () => {
   const policy = parsePolicy(platformFile("policy/policy.yaml"));
   const app = findApp(registry2(), Number(env("GITHUB_REPOSITORY_ID")));
   const result = plan(app, parseManifest(readManifest(env("GITHUB_WORKSPACE"), app.path), policy), policy);
+  const waivers = activeWaivers(app, policy, (/* @__PURE__ */ new Date()).toISOString().slice(0, 10));
   const { checks, smoke, deploy, environments, image, path } = result;
-  setOutputs({ checks: JSON.stringify(checks), smoke: JSON.stringify(smoke), deploy: JSON.stringify(deploy), environments: JSON.stringify(environments), image, path });
-  addSummary(summary(result));
+  setOutputs({ checks: JSON.stringify(checks), smoke: JSON.stringify(smoke), deploy: JSON.stringify(deploy), environments: JSON.stringify(environments), image, path, waivers: waivers.join(" ") });
+  addSummary(summary(result, waivers));
 });

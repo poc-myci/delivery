@@ -5,7 +5,7 @@ import { plan } from '../src/plan.ts';
 import { parsePolicy } from '../src/policy.ts';
 import { findApp, parseRegistry } from '../src/registry.ts';
 
-const policy = { maxChecks: 2, defaultTimeoutMinutes: 10, maxTimeoutMinutes: 30 };
+const policy = { maxChecks: 2, defaultTimeoutMinutes: 10, maxTimeoutMinutes: 30, maxWaiverDays: 30 };
 const manifest = (checks: string, smoke = '{ port: 8080, path: /health }') => `checks: ${checks}\nsmoke: ${smoke}`;
 const unit = '{ name: unit, image: "node:22", run: npm test }';
 

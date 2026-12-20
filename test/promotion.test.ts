@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import type { GitHub } from '../src/github.ts';
-import { currentCommit, record, recordOf } from '../src/gitops.ts';
+import { currentRelease, record, recordOf } from '../src/gitops.ts';
 import { promote, type Request } from '../src/promotion.ts';
 
 const sha = (digit: string) => digit.repeat(40);
@@ -14,7 +14,7 @@ const request: Request = {
   commit: sha('2'),
   runId: '7',
   runUrl: 'https://run',
-  current: sha('1'),
+  current: { commit: sha('1'), run: 'https://github.com/org/a/actions/runs/5' },
 };
 const commit = (id: string, login: string) => ({ sha: id, author: { login }, committer: { login }, parents: [{}], commit: { verification: { verified: true } } });
 const approvedBy = (login: string) => [{ state: 'approved', user: { login }, environments: [{ name: 'prod' }] }];
@@ -70,9 +70,19 @@ describe('a promotion', () => {
     await expect(promote(history({ ...page(1, 100), ...page(2, 100), ...page(3, 50) }), request)).rejects.toThrow('too many');
   });
 
-  it.each(['behind', 'diverged'])('is refused when the run is %s', async (status) => {
-    const api = history({ [`/repos/org/a/compare/${sha('1')}...${sha('2')}`]: { status, total_commits: 0, commits: [] } });
-    await expect(promote(api, request)).rejects.toThrow('older than');
+  const compared = (status: string) => history({ [`/repos/org/a/compare/${sha('1')}...${sha('2')}`]: { status, total_commits: 1, commits: [commit(sha('2'), 'cat')] } });
+
+  it.each(['dev', 'staging', 'prod'])('to %s is refused when that already runs something newer', async (environment) => {
+    await expect(promote(compared('behind'), { ...request, environment })).rejects.toThrow('older than');
+  });
+
+  it('to prod is refused when it would undo a hotfix', async () => {
+    await expect(promote(compared('diverged'), request)).rejects.toThrow('with a merge commit');
+  });
+
+  it.each(['dev', 'staging'])('to %s replaces a release of another branch, unless that one is newer', async (environment) => {
+    expect((await promote(compared('diverged'), { ...request, environment })).authors).toEqual(['cat', 'dan', 'eve']);
+    await expect(promote(compared('diverged'), { ...request, environment, runId: '4' })).rejects.toThrow('older than');
   });
 
   it('is refused when GitHub does not return all its commits', async () => {
@@ -127,9 +137,9 @@ describe('the GitOps repo', () => {
   const file = (content: string) => ({ content: Buffer.from(content).toString('base64'), sha: 'old' });
 
   it('remembers the commit of a release', async () => {
-    expect(await currentCommit(fake({ [path]: file(recordOf(promotion, true)) }).api, 'a', 'prod')).toBe(sha('2'));
-    expect(await currentCommit(fake({}).api, 'a', 'prod')).toBeUndefined();
-    for (const bad of ['', '{}', 'commit: 2']) await expect(currentCommit(fake({ [path]: file(bad) }).api, 'a', 'prod')).rejects.toThrow('which commit');
+    expect(await currentRelease(fake({ [path]: file(recordOf(promotion, true)) }).api, 'a', 'prod')).toEqual({ commit: sha('2'), run: 'https://run' });
+    expect(await currentRelease(fake({}).api, 'a', 'prod')).toBeUndefined();
+    for (const bad of ['', '{}', 'commit: 2']) await expect(currentRelease(fake({ [path]: file(bad) }).api, 'a', 'prod')).rejects.toThrow('which commit');
   });
 
   it('says what runs, and not how', () => {

@@ -11,13 +11,14 @@ url() { echo "https://github.com/$ORG/$1/actions/runs/$2"; }
 retry() { local i; for i in 1 2 3 4 5; do "$@" && return; sleep 5; done; return 1; }
 view() { retry gh run view "$2" -R "$ORG/$1" --json "$3" --jq "$4"; } # view REPO RUN FIELDS JQ
 
-# change REPO TITLE COMMAND - merges what COMMAND changes in a clone, through a pull request. Sets COMMIT
+# change REPO TITLE COMMAND [BASE] [START] - merges what COMMAND changes in a clone into the branch BASE, through a pull
+# request. The work starts at the commit START, or else at BASE. Sets COMMIT
 change() {
-  local repo=$1 title=$2 dir branch head
+  local repo=$1 title=$2 base=${4:-main} dir branch head
   branch=live-test-$(date +%s)
   dir=$(mktemp -d)
-  git -C "$REPOS/$repo" fetch -q origin main
-  git -C "$REPOS/$repo" worktree add -q -b "$branch" "$dir/$repo" origin/main # a worktree, so that commits are signed as usual
+  git -C "$REPOS/$repo" fetch -q origin "$base"
+  git -C "$REPOS/$repo" worktree add -q -b "$branch" "$dir/$repo" "${5:-origin/$base}" # a worktree, so that commits are signed as usual
   (
     cd "$dir/$repo"
     eval "$3"
@@ -29,22 +30,28 @@ change() {
   git -C "$REPOS/$repo" worktree remove "$dir/$repo"
   git -C "$REPOS/$repo" branch -qD "$branch"
   rmdir "$dir"
-  gh pr create -R "$ORG/$repo" --base main --head "$branch" --title "$title" --body "Made by the live tests of \`delivery\`." >/dev/null
+  merge "$repo" "$branch" "$base" "$title" "$head"
+  retry gh api -X DELETE "repos/$ORG/$repo/git/refs/heads/$branch" >/dev/null
+}
+# merge REPO BRANCH BASE TITLE HEAD - merges a branch through a pull request, once its checks pass. Sets COMMIT
+merge() {
+  local repo=$1 branch=$2 title=$4 head=$5 pull
+  pull=$(gh pr create -R "$ORG/$repo" --base "$3" --head "$branch" --title "$title" --body "Made by the live tests of \`delivery\`.")
   until [ "$(check "$repo" "$head")" = success ]; do
     [ "$(check "$repo" "$head")" != failure ] || fail "the check of '$title' failed"
     sleep 5
   done
-  retry gh pr merge "$branch" -R "$ORG/$repo" --merge --delete-branch --match-head-commit "$head" >/dev/null
-  COMMIT=$(retry gh pr view "$branch" -R "$ORG/$repo" --json mergeCommit --jq .mergeCommit.oid)
+  retry gh pr merge "$pull" --merge --match-head-commit "$head" >/dev/null
+  COMMIT=$(retry gh pr view "$pull" --json mergeCommit --jq .mergeCommit.oid)
 }
 check() { gh api "repos/$ORG/$1/commits/$2/check-runs" --jq '[.check_runs[] | select(.name == "verify / passed") | .conclusion][0] // "waiting"' || true; }
 
-# run_of REPO WORKFLOW COMMIT - waits for the run that a merge starts. Sets RUN
+# run_of REPO WORKFLOW COMMIT [BRANCH] - waits for the run that a push starts. Sets RUN
 run_of() {
   RUN=
   local i
   for i in {1..60}; do
-    RUN=$(gh run list -R "$ORG/$1" --workflow "$2" --commit "$3" --event push --json databaseId --jq '.[0].databaseId // empty' || true)
+    RUN=$(gh run list -R "$ORG/$1" --workflow "$2" --commit "$3" ${4:+--branch "$4"} --event push --json databaseId --jq '.[0].databaseId // empty' || true)
     [ -z "$RUN" ] || return 0
     sleep 3
   done
@@ -66,7 +73,7 @@ conclusion() { view "$1" "$2" conclusion .conclusion; }                         
 job() { view "$1" "$2" jobs ".jobs[] | select(.name == \"$3\") | .conclusion"; }             # job REPO RUN NAME
 failed_jobs() { view "$1" "$2" jobs '[.jobs[] | select(.conclusion == "failure") | .name] | join(", ")'; } # failed_jobs REPO RUN
 
-# expect REPO RUN success|failure WHAT [THE JOB THAT HAS TO FAIL]
+# expect REPO RUN success|failure|skipped WHAT [THE JOB THAT HAS TO FAIL]
 expect() {
   finish "$1" "$2"
   [ "$(conclusion "$1" "$2")" = "$3" ] || fail "$4: $(conclusion "$1" "$2"), expected $3. $(url "$1" "$2")"

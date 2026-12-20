@@ -29,7 +29,7 @@ it('a release proves each environment before the next one', () => {
 // Requirement R4.5: a rollback returns to a release whose success was signed, and builds nothing.
 it('a rollback checks the signature before it can write', () => {
   const { rollback, verify } = parse(readFileSync('.github/workflows/release.yml', 'utf8')).jobs;
-  expect(verify.if).toBe('!github.event.inputs.action');
+  expect(verify.if).toBe('!github.event.inputs.action && !github.event.created');
   expect(rollback.if).toBe('github.event.inputs.action');
   const step = (text: string) => rollback.steps.findIndex((one: object) => JSON.stringify(one).includes(text));
   expect(step('gh attestation verify')).toBeGreaterThan(step('$/actions/rollback'));

@@ -9,7 +9,7 @@ permissions: {}
 
 jobs:
   verify:
-    if: "!github.event.inputs.action" # a rollback needs no new build
+    if: "!github.event.inputs.action && !github.event.created" # a rollback needs no new build, and a new release branch has nothing to release yet
     uses: $/.github/workflows/verify.yml
     permissions: { contents: read }
 

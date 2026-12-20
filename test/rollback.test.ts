@@ -54,6 +54,11 @@ function gitops(...releases: [commit: string, report: Report][]) {
   };
   const find = async (url: string): Promise<any> => {
     const { pathname, searchParams: query } = new URL(url, 'https://x');
+    // The app's own repo has one line of commits, from a to z.
+    const [, short] = /^\/repos\/org\/a\/commits\/(\w+)$/.exec(pathname) ?? [];
+    if (short) return { sha: id(short[0]!) };
+    const [, older, newer] = /^\/repos\/org\/a\/compare\/(\w+)\.\.\.(\w+)$/.exec(pathname) ?? [];
+    if (older && newer) return { status: older < newer ? 'ahead' : 'behind' };
     const path = pathname.slice(base.length + 1);
     if (path.startsWith('contents/')) return fileAt(query.get('ref') ?? undefined, path.slice('contents/'.length));
     if (path === 'commits') return commits.filter(({ changed }) => changed === query.get('path')).reverse().map(({ sha }) => ({ sha }));
@@ -134,14 +139,34 @@ describe('a rollback', () => {
     expect(repo.writes).toEqual(['holds/prod/a.yaml', 'releases/prod/a.yaml']);
   });
 
-  it('keeps releases away until somebody allows them again', async () => {
-    const repo = gitops(['a', 'success'], ['b', 'success']);
-    await expect(requireNoHold(repo.api, 'a', 'prod')).resolves.toBeUndefined();
+  it('keeps releases away until somebody names the fix, and then those without it', async () => {
+    const repo = gitops(['a', 'success'], ['c', 'success']);
+    const takes = (letter: string) => requireNoHold(repo.api, app, 'prod', id(letter));
+    const allow = (commit: string, run = 'run 2') => resume(repo.api, repo.api, app, 'prod', commit, 'ben', run);
+    await expect(takes('d')).resolves.toBeUndefined();
+    await expect(allow('eeeeeee')).rejects.toThrow('already');
     await repo.back();
-    await expect(requireNoHold(repo.api, 'a', 'prod')).rejects.toThrow(RESUME);
-    await resume(repo.api, repo.api, 'a', 'prod', 'ben', 'run 2');
-    await expect(requireNoHold(repo.api, 'a', 'prod')).resolves.toBeUndefined();
+    await expect(takes('e')).rejects.toThrow(RESUME);
+    await expect(allow('')).rejects.toThrow('Name the commit');
+    for (const old of ['a', 'b', 'c']) await expect(allow(id(old))).rejects.toThrow('cannot be the fix');
+    expect(await allow('eeeeeee')).toBe(id('e'));
+    expect(repo.hold()).toEqual({ bad: id('c'), good: id('a'), by: 'ana', run: 'run 1', fix: id('e') });
     expect(repo.now()).toBe('a');
-    await expect(resume(repo.api, repo.api, 'a', 'prod', 'ben', 'run 3')).rejects.toThrow('already');
+    await expect(takes('d')).rejects.toThrow('have the fix');
+    for (const later of ['e', 'f']) await expect(takes(later)).resolves.toBeUndefined();
+    const writes = repo.writes.length;
+    await allow(id('e'));
+    expect(repo.writes).toHaveLength(writes);
+  });
+
+  it('can happen again after the fix was released', async () => {
+    const repo = gitops(['a', 'success'], ['b', 'success']);
+    await repo.back();
+    await resume(repo.api, repo.api, app, 'prod', id('c'), 'ben', 'run 2');
+    await expect(repo.back('', 'run 3')).rejects.toThrow('name a commit');
+    repo.release('c', 'success');
+    await repo.back('', 'run 4');
+    expect(repo.now()).toBe('a');
+    expect(repo.hold()).toEqual({ bad: id('c'), good: id('a'), by: 'ana', run: 'run 4' });
   });
 });

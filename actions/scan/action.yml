@@ -2,6 +2,7 @@ name: scan
 description: Reports the digest of the built image, and fails if it has critical vulnerabilities
 inputs:
   image-file: { description: "The image, as an OCI archive", required: true }
+  waivers: { description: "The vulnerabilities to leave out, with spaces between them", default: "" }
 outputs:
   digest: { description: "The image's digest", value: "${{ steps.digest.outputs.digest }}" }
 runs:
@@ -18,12 +19,15 @@ runs:
     - shell: bash
       env:
         IMAGE_FILE: ${{ inputs.image-file }}
+        WAIVERS: ${{ inputs.waivers }}
         TRIVY: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
       run: |
         work=$(mktemp -d)
         mkdir "$work/cache"
         skopeo copy --preserve-digests "oci-archive:$IMAGE_FILE" "oci:$work/image"
-        trivy() { docker run --rm -v "$work/image:/image:ro" -v "$work/cache:/root/.cache/trivy" "$TRIVY" image "$@"; }
+        tr ' ' '\n' <<< "$WAIVERS" > "$work/waivers"
+        [ -z "$WAIVERS" ] || echo "::warning title=Scan::Left out, as apps.yaml of the platform allows for now: $WAIVERS"
+        trivy() { docker run --rm -v "$work/waivers:/waivers:ro" -v "$work/image:/image:ro" -v "$work/cache:/root/.cache/trivy" "$TRIVY" image "$@"; }
 
         # On its own, because it comes from the internet and may need another try.
         for attempt in 1 2 3; do
@@ -33,7 +37,7 @@ runs:
         done
 
         code=0
-        trivy --input /image --skip-db-update --scanners vuln --severity CRITICAL --exit-code 3 --no-progress || code=$?
+        trivy --input /image --ignorefile /waivers --skip-db-update --scanners vuln --severity CRITICAL --exit-code 3 --no-progress || code=$?
         case $code in
           0) ;;
           3) echo "::error title=Scan::The image has critical vulnerabilities. The log of this step lists them."; exit 1 ;;

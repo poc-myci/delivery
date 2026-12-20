@@ -2,3 +2,4 @@
 maxChecks: 10
 defaultTimeoutMinutes: 10
 maxTimeoutMinutes: 30
+maxWaiverDays: 30 # for a critical vulnerability without a fix. See waivers in apps/apps.yaml

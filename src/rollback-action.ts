@@ -28,8 +28,8 @@ await runAction('Rollback', async () => {
 
   if (request.action === RESUME) {
     if (!writer) return;
-    await resume(reader, writer, app.app, environment, by, run);
-    addSummary(`### ${environment} takes releases of ${app.app} again\n\nWhat runs there has not changed. Release the fix now, or run the failed jobs of its release again.\n`);
+    const fix = await resume(reader, writer, app, environment, request.commit, by, run);
+    addSummary(`### ${environment} takes releases of ${app.app} again, if they have \`${fix}\`\n\nWhat runs there has not changed. Release the fix now, or run the failed jobs of its release again.\n`);
     return;
   }
   const target = await findTarget(reader, app.app, environment, request.commit, run);
@@ -40,5 +40,5 @@ await runAction('Rollback', async () => {
   // What was checked in between has to be what comes back.
   if (target.commit !== input('commit')) throw new Error(`The release to go back to changed from ${input('commit')} to ${target.commit}`);
   setOutputs({ release: await rollBack(reader, writer, app.app, environment, target, by, run) });
-  addSummary(`### ${app.app} in ${environment} goes back to \`${target.commit}\`\n\nNo release reaches ${environment} until an approver runs this workflow with "${RESUME}".\n`);
+  addSummary(`### ${app.app} in ${environment} goes back to \`${target.commit}\`\n\nNo release reaches ${environment} until an approver runs this workflow with "${RESUME}" and the commit of the fix.\n`);
 });

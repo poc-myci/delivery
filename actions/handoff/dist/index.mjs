@@ -27119,6 +27119,14 @@ var App = external_exports.strictObject({
   image: external_exports.string().regex(/^ghcr\.io\/[a-z0-9-]+\/[a-z0-9-]+$/),
   environments: external_exports.array(external_exports.enum(ENVIRONMENTS)),
   approvers: external_exports.array(external_exports.string().min(1)),
+  waivers: external_exports.array(
+    external_exports.strictObject({
+      id: external_exports.string().regex(/^(CVE-\d{4}-\d{4,}|GHSA(-[0-9a-z]{4}){3})$/, "must be the ID that the scan shows"),
+      owner: external_exports.string().min(1),
+      reason: external_exports.string().min(10, "must say why the app can run with it"),
+      until: external_exports.iso.date()
+    })
+  ).optional(),
   baseline: external_exports.string().regex(/^[0-9a-f]{40}$/, "must be a full commit ID").optional()
 }).superRefine(({ environments, approvers }, ctx) => {
   if (environments.some((name, i) => name !== ENVIRONMENTS[i])) {
@@ -27217,12 +27225,12 @@ var GITOPS_REPO = "poc-myci/gitops";
 var pathOf = (app, environment) => `releases/${environment}/${app}.yaml`;
 var read = (api, app, environment) => api.find(`/repos/${GITOPS_REPO}/contents/${pathOf(app, environment)}`);
 var textOf = (file2) => Buffer.from(file2.content, "base64").toString();
-async function currentCommit(api, app, environment) {
+async function currentRelease(api, app, environment) {
   const file2 = await read(api, app, environment);
   if (!file2) return void 0;
-  const commit = (0, import_yaml2.parse)(textOf(file2))?.commit;
+  const { commit, run } = (0, import_yaml2.parse)(textOf(file2)) ?? {};
   if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit)) throw new Error(`${pathOf(app, environment)} does not say which commit it runs`);
-  return commit;
+  return { commit, run: String(run) };
 }
 
 // src/approval.ts
@@ -27277,19 +27285,27 @@ async function history(api, { app, commit }) {
     if (batch.length < PAGE) return commits;
   }
 }
+var numberOf = (run) => Number(/\/actions\/runs\/(\d+)$/.exec(run)?.[1] ?? 0);
 async function changes(api, request) {
   const { app, commit } = request;
-  let current = request.current ?? app.baseline;
-  if (request.current && app.baseline && request.current !== app.baseline) {
-    const { status } = await api.get(`/repos/${app.repo}/compare/${request.current}...${app.baseline}`);
-    if (status === "ahead") current = app.baseline;
+  let current = request.current?.commit ?? app.baseline;
+  if (request.current && app.baseline && request.current.commit !== app.baseline) {
+    const { status: status2 } = await api.get(`/repos/${app.repo}/compare/${request.current.commit}...${app.baseline}`);
+    if (status2 === "ahead") current = app.baseline;
   }
   if (current === void 0) return history(api, request);
   if (current === commit) return [await api.get(`/repos/${app.repo}/commits/${commit}`)];
   const comparison = await api.get(
     `/repos/${app.repo}/compare/${current}...${commit}`
   );
-  if (comparison.status !== "ahead") {
+  const { status } = comparison;
+  if (status === "diverged" && PROTECTED.includes(request.environment)) {
+    throw new InputError(
+      `${request.environment} runs ${current}, and this release does not have that commit, so it would undo it. If it came from a release branch, merge that branch into this one first, with a merge commit and not a squash.`
+    );
+  }
+  const newer = status === "diverged" && Number(request.runId) > numberOf(request.current?.run ?? "");
+  if (status !== "ahead" && !newer) {
     throw new InputError(`This run is older than what the environment runs now (${current}). To go back, an approver runs the workflow "delivery" by hand.`);
   }
   if (comparison.commits.length !== comparison.total_commits) throw tooMany();
@@ -27340,12 +27356,21 @@ async function holdOf(api, app, environment) {
   const file2 = await api.find(url2(holdPathOf(app, environment)));
   return file2 && { file: file2, hold: parsed(file2) };
 }
-async function requireNoHold(api, app, environment) {
-  const held = await holdOf(api, app, environment);
+async function contains(api, app, commit, other) {
+  if (commit === other) return true;
+  const { status } = await api.get(`/repos/${app.repo}/compare/${other}...${commit}`);
+  return status === "ahead" || status === "identical";
+}
+async function requireNoHold(api, app, environment, commit) {
+  const held = await holdOf(api, app.app, environment);
   if (!held) return;
-  const { bad, by, run } = held.hold;
+  const { bad, by, run, fix } = held.hold;
+  if (fix) {
+    if (await contains(api, app, commit, fix)) return;
+    throw new InputError(`${environment} was rolled back from ${bad}, and takes only releases that have the fix ${fix}. This one does not.`);
+  }
   throw new InputError(
-    `${by} rolled ${environment} back from ${bad}, so it takes no releases: ${run}. Does this release have the fix? Then an approver runs the workflow "delivery" by hand with "${RESUME}", and runs the failed jobs of this run again.`
+    `${by} rolled ${environment} back from ${bad}, so it takes no releases: ${run}. Does this release have the fix? Then an approver runs the workflow "delivery" by hand with "${RESUME}" and the commit of the fix, and runs the failed jobs of this run again.`
   );
 }
 
@@ -27354,7 +27379,7 @@ await runAction("Promotion", async () => {
   const api = github(input2("token"), env("GITHUB_API_URL"));
   const app = findApp(registry2(), Number(env("GITHUB_REPOSITORY_ID")));
   const environment = input2("environment");
-  await requireNoHold(api, app.app, environment);
+  await requireNoHold(api, app, environment, env("GITHUB_SHA"));
   const promotion = await promote(api, {
     app,
     environment,
@@ -27364,7 +27389,7 @@ await runAction("Promotion", async () => {
     commit: env("GITHUB_SHA"),
     runId: env("GITHUB_RUN_ID"),
     runUrl: `${env("GITHUB_SERVER_URL")}/${env("GITHUB_REPOSITORY")}/actions/runs/${env("GITHUB_RUN_ID")}`,
-    current: await currentCommit(api, app.app, environment)
+    current: await currentRelease(api, app.app, environment)
   });
   console.log(promotion);
   setOutputs({ promotion: JSON.stringify(promotion) });
