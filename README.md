@@ -51,6 +51,7 @@ It takes about fifty minutes. It uses the real repos and the local clusters of a
 - **`live/releases.sh`** releases `sample-app`, sends a release that fails its tests, rolls prod back, and checks that the hold stops the next release until an approver names the fix.
 - **`live/hotfix.sh`** takes a hotfix to prod while `main` holds other work, and merges it back.
 - **`live/branches.sh`** releases a branch that nobody merged to staging, and expects prod to refuse it.
+- **`live/stale.sh`** lets two releases wait for prod, and expects GitHub to cancel the older one.
 - **`live/attacks.sh`** starts every attack of `hostile-app`, and expects each to be refused.
 
 Prod waits for an approver several times. Set `APPROVER_TOKEN_FILE` to the file with a token of that person to do this without them.

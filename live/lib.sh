@@ -73,7 +73,7 @@ conclusion() { view "$1" "$2" conclusion .conclusion; }                         
 job() { view "$1" "$2" jobs ".jobs[] | select(.name == \"$3\") | .conclusion"; }             # job REPO RUN NAME
 failed_jobs() { view "$1" "$2" jobs '[.jobs[] | select(.conclusion == "failure") | .name] | join(", ")'; } # failed_jobs REPO RUN
 
-# expect REPO RUN success|failure|skipped WHAT [THE JOB THAT HAS TO FAIL]
+# expect REPO RUN success|failure|cancelled|skipped WHAT [THE JOB THAT HAS TO FAIL]
 expect() {
   finish "$1" "$2"
   [ "$(conclusion "$1" "$2")" = "$3" ] || fail "$4: $(conclusion "$1" "$2"), expected $3. $(url "$1" "$2")"
