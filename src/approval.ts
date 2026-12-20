@@ -74,10 +74,10 @@ export function approversOf(environment: string, team: string[], authors: string
     .filter(({ state, environments }) => state === 'approved' && environments.some(({ name }) => name === environment))
     .flatMap(({ user }) => (user ? [user.login] : []))
     .filter((login) => has(team, login) && !has(authors, login));
-  // GitHub keeps no approval when only failed jobs run again.
-  if (history.length === 0) throw new InputError(`Nobody has approved this attempt for ${environment}. Run the job approve-${environment} again, and not only the failed jobs.`);
   if (valid.length === 0) {
-    throw new InputError(`${environment} needs approval by one of its approvers (${team.join(', ')}) who did not write the change (${authors.join(', ')}).`);
+    // GitHub keeps no approval when only failed jobs run again.
+    const forgotten = history.length === 0 ? ` If it was approved before, run the job approve-${environment} again, and not only the failed jobs.` : '';
+    throw new InputError(`${environment} needs approval by one of its approvers (${team.join(', ')}) who did not write the change (${authors.join(', ')}).${forgotten}`);
   }
   return [...new Set(valid)];
 }

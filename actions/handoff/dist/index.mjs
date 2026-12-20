@@ -27256,9 +27256,9 @@ function authorsOf(changes2) {
 function approversOf(environment, team, authors, history2) {
   const has = (logins, login) => logins.some((other) => other.toLowerCase() === login.toLowerCase());
   const valid = history2.filter(({ state, environments }) => state === "approved" && environments.some(({ name }) => name === environment)).flatMap(({ user }) => user ? [user.login] : []).filter((login) => has(team, login) && !has(authors, login));
-  if (history2.length === 0) throw new InputError(`Nobody has approved this attempt for ${environment}. Run the job approve-${environment} again, and not only the failed jobs.`);
   if (valid.length === 0) {
-    throw new InputError(`${environment} needs approval by one of its approvers (${team.join(", ")}) who did not write the change (${authors.join(", ")}).`);
+    const forgotten = history2.length === 0 ? ` If it was approved before, run the job approve-${environment} again, and not only the failed jobs.` : "";
+    throw new InputError(`${environment} needs approval by one of its approvers (${team.join(", ")}) who did not write the change (${authors.join(", ")}).${forgotten}`);
   }
   return [...new Set(valid)];
 }
