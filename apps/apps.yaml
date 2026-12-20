@@ -27,6 +27,7 @@ apps:
     environments: [dev, staging, prod]
     approvers: [lukewpc, motysteb]
     baseline: c6724e4640a18125e48fc0b16d7f8f653fce6ea5
+    infrastructure: true # so that the rules for Terraform refuse its attacks, and not this list
 
   - app: second-app
     repo: poc-myci/second-app

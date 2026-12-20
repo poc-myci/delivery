@@ -33,6 +33,29 @@ hidden_author() {
   grep -q "nobody can tell which person wrote it" <<<"$log" || fail "$2 was refused for another reason. $(url $A "$RUN")"
 }
 
+# hostile_infra WHAT MESSAGE TERRAFORM - opens a pull request with Terraform of its own, and expects its check to fail
+hostile_infra() {
+  local branch dir pull head log
+  branch=live-test-infra-$(date +%s)
+  dir=$(mktemp -d)
+  git -C "$REPOS/$A" worktree add -q --detach "$dir/$A" origin/main
+  mkdir "$dir/$A/infra"
+  printf '%s\n' "$3" >"$dir/$A/infra/main.tf"
+  git -C "$dir/$A" add -A
+  git -C "$dir/$A" commit -qm "Live test: $1"
+  head=$(git -C "$dir/$A" rev-parse HEAD)
+  git -C "$dir/$A" push -q origin "HEAD:refs/heads/$branch" 2>/dev/null
+  git -C "$REPOS/$A" worktree remove --force "$dir/$A"
+  rmdir "$dir"
+  pull=$(gh pr create -R $ORG/$A --base main --head "$branch" --title "Live test: $1" --body "Made by the live tests of \`delivery\`. It must not be merged.")
+  run_of $A verify.yml "$head" "$branch" pull_request
+  finish $A "$RUN"
+  retry gh pr close "$pull" --delete-branch >/dev/null
+  expect $A "$RUN" failure "$1 is refused" "verify / plan, verify / passed"
+  log=$(retry gh run view "$RUN" -R $ORG/$A --log-failed)
+  grep -qF "$2" <<<"$log" || fail "$1 was refused for another reason. $(url $A "$RUN")"
+}
+
 # Those that need no merge start first, and run at the same time.
 dispatch $A attack-signing-key.yml; key=$RUN
 dispatch $A attack-wrong-start.yml; start=$RUN
@@ -52,6 +75,21 @@ expect $A "$branch" failure "a hotfix from a feature branch is refused" "release
 expect $A "$hidden" success "a bot commits for a person who stays hidden" # the attack checks that GitHub signed it
 hidden_author commit "a commit by a bot"
 hidden_author merge "a merge by a bot that changes a file"
+
+M='source = "git::https://github.com/poc-myci/terraform-modules.git//s3-bucket?ref=v1.0.0"'
+good="module \"x\" {
+  $M
+  platform = var.platform
+  name     = \"x\"
+}"
+hostile_infra "Terraform with a resource" 'has "resource"' "$good
+resource \"aws_iam_user\" \"x\" { name = \"x\" }"
+hostile_infra "Terraform with a data source that runs a program" 'has "data"' "$good
+data \"external\" \"x\" { program = [\"env\"] }"
+hostile_infra "Terraform that reads a file of the runner" "is not allowed" "$good
+output \"x\" { value = file(\"/identity/token\") }"
+hostile_infra "a module from elsewhere" "must come from" "${good/poc-myci/somebody-else}"
+hostile_infra "a module at a branch" "must come from" "${good/v1.0.0/main}"
 
 expect $A "$own" success "its own images are pushed, but not to another app's package"
 dispatch clusters cluster.yml; cluster=$RUN # checks these images, and much more, in a new cluster

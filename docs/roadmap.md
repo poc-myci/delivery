@@ -78,7 +78,7 @@ This loosens two rules. Dev and staging run code that nobody reviewed, and no lo
 - [x] Show the plan for prod to the approver, and apply exactly that plan. Call out every deletion.
 - [x] Fill the outputs in the config, and only then sign the promotion and write to `gitops`. Refuse secret and unknown outputs.
 - [ ] Roll it out: `stable`, then the roles in AWS, then `infra/` in `sample-app`.
-- [ ] Extend `hostile-app`: a `resource` block, a module from elsewhere, a branch instead of a tag, and a `data` block that runs a program.
+- [x] Extend `hostile-app`: a `resource` block, a module from elsewhere, a branch instead of a tag, and a `data` block that runs a program.
 
 A rollback does not undo changes to infrastructure.
 
