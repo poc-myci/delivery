@@ -8,25 +8,21 @@ What is left to build, in order. [`requirements.md`](requirements.md) says what 
 
 | Step | Result | Meets | Needs |
 | --- | --- | --- | --- |
-| 1. Make changes to the platform safe | A lost laptop or a bad `stable` does little harm | - | - |
+| 1. Make changes to the platform safe | Done, except for two steps by hand | - | - |
 | 2. Hotfix | A fix reaches prod through staging, without the rest of `main` | R1.3 in part, R4 | - |
 | 3. App settings | Replicas, resources and variables, covered by the approval | - | - |
 | 4. Any branch in dev and staging | Prod still takes only `main` and `release/*` | R1.3, R1.4 | 2 |
 | 5. Onboard with less hand work | A new app needs few steps by hand | - | 1 |
 | 6. Infrastructure for apps | Approved Terraform modules, with outputs in the app's config | R2, R3 | 3 |
 
-The demo needs steps 1 and 2. Decide after step 5 whether the proof of concept needs step 6, which is the largest.
+The demo needs step 2. Decide after step 5 whether the proof of concept needs step 6, which is the largest.
 
 ## 1. Make changes to the platform safe
 
-- [ ] Move both Terraform states to a versioned S3 bucket with locking, in the AWS account `poc-myci`. They exist only on the maintainer's machine today, and without them Terraform loses track of what it manages.
-- [ ] Let only the App `poc-myci-promoter` update `main` of `gitops`. Today a person can merge a pull request there without a review or a check, and so run a command in an app's own image. Change the README of `gitops` through a short exception in Terraform.
-- [ ] Put the live tests in this repo: a release, a release that fails its tests, a rollback, and a release that a hold refuses. Run them after each move of `stable`. Tests like these found two bugs in `release.yml` that CI missed.
-- [ ] Run the attacks of `hostile-app` with them, and expect each to be refused.
-- [ ] Add a budget alert to the AWS account, and an alert for a signature that matches no release.
-- [ ] By hand: remove the trust policies of `poc-myci-promoter` and its older private keys. Releases use the key in AWS KMS, but a trust policy is still a second way to get a token.
+Done, except for two steps by hand:
 
-*Done when* both plans report no changes from a fresh clone, a person cannot change `gitops`, and one command runs every live test.
+- [ ] Remove the trust policies of `poc-myci-promoter` and its older private keys. Releases use the key in AWS KMS, but a trust policy is still a second way to get a token.
+- [ ] Subscribe to the alerts. The README of [`github-config`](https://github.com/poc-myci/github-config) has the command.
 
 ## 2. Hotfix
 
@@ -132,6 +128,7 @@ A rollback does not undo changes to infrastructure.
 - **One person controls the platform.** Pull requests to `delivery`, `clusters` and `github-config` need passing checks but no review, and `delivery` decides about every release. A real organization must require a second person.
 - **The clusters run on the maintainer's machine**, with k3d.
 - **Each cluster holds a private key**, of the App `poc-myci-reporter`. It can falsely report that a release works, but it cannot approve or deploy.
+- **The alerts cover impossible signatures, not every wrong one.** They fire when anything but the role of `release.yml` uses the key. A person runs `aws/check-signatures.sh` in `github-config` to match each signature with its release.
 - **Each app has a `baseline`** in `apps.yaml`, because its old commits are not signed.
 
 ## Not now
@@ -142,4 +139,4 @@ A rollback does not undo changes to infrastructure.
 
 ## Releasing these changes
 
-Every step is a pull request per repo, and reaches apps only when `stable` moves. A person decides about moving `stable`, applying Terraform and changing a GitHub App. Widen the cluster policy before the platform uses the new path, and narrow it after the old path is gone.
+Every step is a pull request per repo, and reaches apps only when `stable` moves. A person decides about moving `stable`, applying Terraform and changing a GitHub App. Run `live/run.sh` after each move of `stable`. Widen the cluster policy before the platform uses the new path, and narrow it after the old path is gone.
