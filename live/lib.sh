@@ -77,6 +77,11 @@ failed_jobs() { view "$1" "$2" jobs '[.jobs[] | select(.conclusion == "failure")
 expect() {
   finish "$1" "$2"
   [ "$(conclusion "$1" "$2")" = "$3" ] || fail "$4: $(conclusion "$1" "$2"), expected $3. $(url "$1" "$2")"
+  local i
+  for i in {1..10}; do # GitHub may say that a run has ended a moment before it says which jobs failed
+    [ -n "${5:-}" ] && [ "$(failed_jobs "$1" "$2")" != "$5" ] || break
+    sleep 3
+  done
   [ -z "${5:-}" ] || [ "$(failed_jobs "$1" "$2")" = "$5" ] || fail "$4: failed in '$(failed_jobs "$1" "$2")', expected '$5'. $(url "$1" "$2")"
   ok "$4"
 }
