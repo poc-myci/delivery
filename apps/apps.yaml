@@ -5,6 +5,7 @@
 # - path is the app's directory in its repo. It defaults to the root.
 # - environments follow the order dev, staging, prod. An app may stop early.
 # - approvers decide about prod. Nobody can approve a change of their own.
+# - infrastructure lets the app have infra/, with Terraform modules of the platform. Its roles in AWS come from github-config.
 # - waivers let the scan pass with a critical vulnerability that has no fix yet, until a date of at most 30 days from now:
 #     waivers: [{ id: CVE-2026-12345, owner: lukewpc, reason: The app never parses XML, until: 2026-12-31 }]
 # - baseline is for old commits that are not signed, or too many to check: a commit up to which the
@@ -17,6 +18,7 @@ apps:
     environments: [dev, staging, prod]
     approvers: [lukewpc, motysteb]
     baseline: ef53b488b966ead425afe6edfb5238e1faf91514
+    infrastructure: true
 
   - app: hostile-app
     repo: poc-myci/hostile-app

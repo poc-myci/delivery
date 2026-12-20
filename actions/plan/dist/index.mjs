@@ -27122,6 +27122,8 @@ var App = external_exports.strictObject({
   path: external_exports.string().regex(/^[\w-]+(\/[\w-]+)*$/, "must be a relative directory").default("."),
   image: external_exports.string().regex(/^ghcr\.io\/[a-z0-9-]+\/[a-z0-9-]+$/),
   environments: external_exports.array(external_exports.enum(ENVIRONMENTS)),
+  /** Whether the app may have infra/. github-config then makes its roles in AWS. */
+  infrastructure: external_exports.boolean().optional(),
   approvers: external_exports.array(external_exports.string().min(1)),
   waivers: external_exports.array(
     external_exports.strictObject({
@@ -27242,12 +27244,13 @@ function parseManifest(yaml, policy) {
   return parseWith(schema, yaml, "delivery.yaml");
 }
 
+// src/infra.ts
+var MODULES = "git::https://github.com/poc-myci/terraform-modules.git//";
+var SOURCE = new RegExp(`^${MODULES.replace(/[.]/g, "\\.")}[a-z0-9]+(-[a-z0-9]+)*\\?ref=v(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$`);
+var ACCOUNT = "035262716141";
+var STATE_BUCKET = `poc-myci-app-state-${ACCOUNT}`;
+
 // src/plan.ts
-function settingsOf({ runtime, ...basics }, environment) {
-  const { replicas, resources, env: env2 } = runtime;
-  const name = environment;
-  return { ...basics, replicas: replicas?.[name] ?? 1, ...resources && { resources }, env: { ...env2?.all, ...env2?.[name] } };
-}
 function plan({ app, image, path, environments }, { checks, smoke, postDeploy, runtime = {} }, policy) {
   return {
     app,
@@ -27306,8 +27309,8 @@ var summary = ({ app, checks, environments, deploy }, waivers) => `### Plan for 
 | Vulnerabilities that the scan leaves out | ${waivers.join(", ") || "none"} |
 | Environments | ${environments.join(" \u2192 ") || "none"} |
 | Settings | ${environments.map((name) => {
-  const { replicas, env: env2 } = settingsOf(deploy, name);
-  return `${name}: ${replicas} \xD7 with ${Object.keys(env2).join(", ") || "no variables"}`;
+  const { replicas, env: env2 } = deploy.runtime;
+  return `${name}: ${replicas?.[name] ?? 1} \xD7 with ${Object.keys({ ...env2?.all, ...env2?.[name] }).join(", ") || "no variables"}`;
 }).join("<br>") || "none"} |
 | After each deploy | ${deploy.postDeploy ? "post-deployment tests" : "nothing"} |
 `;

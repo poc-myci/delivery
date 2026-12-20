@@ -71,30 +71,13 @@ This loosens two rules. Dev and staging run code that nobody reviewed, and no lo
 
 ## 5. Infrastructure for apps
 
-```hcl
-# infra/main.tf in the app repo
-module "uploads" {
-  source = "git::https://github.com/poc-myci/terraform-modules.git//s3-bucket?ref=v1.2.3"
-}
-output "bucket_arn" { value = module.uploads.arn }
-```
-
-```yaml
-# delivery.yaml, proposed
-runtime:
-  env:
-    all: { UPLOADS_BUCKET_ARN: "${terraform.bucket_arn}" }
-```
-
-- [ ] Give each app and environment a cloud role that reaches only its own resources, and never the signing key.
-- [ ] Create the modules repo, with one first module for an S3 bucket. Block changes to its version tags, because a Git tag can otherwise move.
-- [ ] Check the app's files with an HCL parser before Terraform runs. Allow a list of blocks, and refuse all others. Start with `module`, `output` and `locals`. A `data` block can run a program, and `provider` would choose the credentials.
-- [ ] Accept a source only under the organization's prefix with an exact version. Refuse `.tf.json` and override files, which could get around the check.
-- [ ] Let the platform write the provider, the backend and the standard inputs, such as the app and the environment.
-- [ ] Keep one state for each app and environment. Runs from other branches must not reach those of prod.
-- [ ] Show the plan for prod to the approver, and apply exactly that plan. Call out every deletion.
-- [ ] Apply, read the outputs, fill in the config, and only then sign the promotion and write to `gitops`.
-- [ ] Refuse an output marked `sensitive`, and a config value that names an unknown output. Outputs end up in a public repo.
+- [x] Give each app and environment a cloud role that reaches only its own resources, and never the signing key.
+- [x] Create the modules repo, with one first module for an S3 bucket. Its version tags cannot move.
+- [x] Check the app's files with an HCL parser before Terraform runs. Allow `module`, `output` and `locals`, sources only from the modules repo at an exact version, and no functions.
+- [x] Let the platform write the provider, the backend and the standard inputs. Keep one state for each app and environment.
+- [x] Show the plan for prod to the approver, and apply exactly that plan. Call out every deletion.
+- [x] Fill the outputs in the config, and only then sign the promotion and write to `gitops`. Refuse secret and unknown outputs.
+- [ ] Roll it out: `stable`, then the roles in AWS, then `infra/` in `sample-app`.
 - [ ] Extend `hostile-app`: a `resource` block, a module from elsewhere, a branch instead of a tag, and a `data` block that runs a program.
 
 A rollback does not undo changes to infrastructure.

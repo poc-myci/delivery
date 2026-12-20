@@ -1,3 +1,4 @@
+import { fillIn } from './infra.ts';
 import type { Manifest } from './manifest.ts';
 import type { Policy } from './policy.ts';
 import type { App } from './registry.ts';
@@ -20,10 +21,11 @@ export interface Settings extends Basics {
   env: Record<string, string>;
 }
 
-export function settingsOf({ runtime, ...basics }: Deploy, environment: string): Settings {
+/** outputs are those of the app's Terraform in this environment. */
+export function settingsOf({ runtime, ...basics }: Deploy, environment: string, outputs: Record<string, string>): Settings {
   const { replicas, resources, env } = runtime;
   const name = environment as App['environments'][number];
-  return { ...basics, replicas: replicas?.[name] ?? 1, ...(resources && { resources }), env: { ...env?.all, ...env?.[name] } };
+  return { ...basics, replicas: replicas?.[name] ?? 1, ...(resources && { resources }), env: fillIn({ ...env?.all, ...env?.[name] }, outputs) };
 }
 
 export interface Plan {

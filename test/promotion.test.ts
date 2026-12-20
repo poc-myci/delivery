@@ -12,7 +12,8 @@ const request: Request = {
   environment: 'prod',
   image: 'ghcr.io/org/a',
   digest: `sha256:${'d'.repeat(64)}`,
-  deploy: { port: 8080, path: '/health', runtime: { env: { all: { A: 'a' }, prod: { A: 'p' }, dev: { A: 'd' } } } },
+  deploy: { port: 8080, path: '/health', runtime: { env: { all: { A: 'a' }, prod: { A: 'p ${terraform.arn}' }, dev: { A: 'd' } } } },
+  outputs: { arn: 'arn:x' },
   commit: sha('2'),
   branch: 'main',
   startedBy: 'cat',
@@ -56,7 +57,7 @@ const history = (overrides: Record<string, unknown> = {}) =>
 
 describe('a promotion', () => {
   it('has the settings of its own environment, so that the signature covers them', async () => {
-    expect((await promote(history(), request)).deploy).toEqual({ port: 8080, path: '/health', replicas: 1, env: { A: 'p' } });
+    expect((await promote(history(), request)).deploy).toEqual({ port: 8080, path: '/health', replicas: 1, env: { A: 'p arn:x' } });
   });
 
   it('names the authors of every change since the current release, and who approved', async () => {

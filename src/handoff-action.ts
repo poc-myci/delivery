@@ -19,6 +19,7 @@ await runAction('Promotion', async () => {
     image: input('image'),
     digest: input('digest'),
     deploy: JSON.parse(input('deploy')) as Deploy,
+    outputs: JSON.parse(input('outputs')) as Record<string, string>,
     commit: env('GITHUB_SHA'),
     branch: env('GITHUB_REF_NAME'),
     startedBy: env('GITHUB_TRIGGERING_ACTOR'),

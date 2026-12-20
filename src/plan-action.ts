@@ -3,7 +3,7 @@ import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { addSummary, env, platformFile, registry, runAction, setOutputs } from './action.ts';
 import { parseManifest } from './manifest.ts';
-import { plan, settingsOf, type Plan } from './plan.ts';
+import { plan, type Plan } from './plan.ts';
 import { parsePolicy } from './policy.ts';
 import { findApp } from './registry.ts';
 import { InputError } from './schema.ts';
@@ -34,8 +34,8 @@ const summary = ({ app, checks, environments, deploy }: Plan, waivers: string[])
 | Vulnerabilities that the scan leaves out | ${waivers.join(', ') || 'none'} |
 | Environments | ${environments.join(' → ') || 'none'} |
 | Settings | ${environments.map((name) => {
-  const { replicas, env } = settingsOf(deploy, name);
-  return `${name}: ${replicas} × with ${Object.keys(env).join(', ') || 'no variables'}`;
+  const { replicas, env } = deploy.runtime;
+  return `${name}: ${replicas?.[name] ?? 1} × with ${Object.keys({ ...env?.all, ...env?.[name] }).join(', ') || 'no variables'}`;
 }).join('<br>') || 'none'} |
 | After each deploy | ${deploy.postDeploy ? 'post-deployment tests' : 'nothing'} |
 `;

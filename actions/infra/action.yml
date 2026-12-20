@@ -1,0 +1,15 @@
+name: infra
+description: Checks, plans or applies the Terraform that an app has in infra/. It needs a checkout of the app
+inputs:
+  mode: { description: "check, plan or apply", required: true }
+  deploy: { description: "To check - what the GitOps repo has to know about the app, as JSON" }
+  environment: { description: "To plan or apply - the environment" }
+  plan: { description: "To apply - the file with the plan that was approved. Without it, a new plan is applied" }
+  digest: { description: "To apply - the digest of that file" }
+outputs:
+  exists: { description: "From check - whether the app has infrastructure" }
+  digest: { description: "From plan - the digest of the file with the plan, plan/plan in the temporary folder" }
+  outputs: { description: "From apply - the outputs of the app's Terraform, as JSON" }
+runs:
+  using: node24
+  main: dist/index.mjs

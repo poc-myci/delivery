@@ -37,8 +37,8 @@ it('plans the settings of each environment', () => {
   const [app] = registry(entry({}));
   const runtime = '{ replicas: { prod: 3 }, resources: { cpu: 100m, memory: 128Mi }, env: { all: { A: a, B: "1" }, prod: { B: "2" } } }';
   const { deploy, smoke } = plan(app!, parseManifest(`${manifest(`[${unit}]`)}\nruntime: ${runtime}`, policy), policy);
-  expect(settingsOf(deploy, 'dev')).toEqual({ port: 8080, path: '/health', replicas: 1, resources: { cpu: '100m', memory: '128Mi' }, env: { A: 'a', B: '1' } });
-  expect(settingsOf(deploy, 'prod')).toMatchObject({ replicas: 3, env: { A: 'a', B: '2' } });
+  expect(settingsOf(deploy, 'dev', {})).toEqual({ port: 8080, path: '/health', replicas: 1, resources: { cpu: '100m', memory: '128Mi' }, env: { A: 'a', B: '1' } });
+  expect(settingsOf(deploy, 'prod', {})).toMatchObject({ replicas: 3, env: { A: 'a', B: '2' } });
   expect(smoke.env).toEqual({ A: 'a', B: '1' });
 });
 

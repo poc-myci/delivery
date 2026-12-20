@@ -27118,6 +27118,8 @@ var App = external_exports.strictObject({
   path: external_exports.string().regex(/^[\w-]+(\/[\w-]+)*$/, "must be a relative directory").default("."),
   image: external_exports.string().regex(/^ghcr\.io\/[a-z0-9-]+\/[a-z0-9-]+$/),
   environments: external_exports.array(external_exports.enum(ENVIRONMENTS)),
+  /** Whether the app may have infra/. github-config then makes its roles in AWS. */
+  infrastructure: external_exports.boolean().optional(),
   approvers: external_exports.array(external_exports.string().min(1)),
   waivers: external_exports.array(
     external_exports.strictObject({
@@ -27321,11 +27323,24 @@ function cleanMerges(url3, token) {
   };
 }
 
+// src/infra.ts
+var MODULES = "git::https://github.com/poc-myci/terraform-modules.git//";
+var SOURCE = new RegExp(`^${MODULES.replace(/[.]/g, "\\.")}[a-z0-9]+(-[a-z0-9]+)*\\?ref=v(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$`);
+var ACCOUNT = "035262716141";
+var STATE_BUCKET = `poc-myci-app-state-${ACCOUNT}`;
+var PLACEHOLDER = /\$\{terraform\.([\w-]+)\}/g;
+function fillIn(env2, outputs) {
+  return Object.fromEntries(Object.entries(env2).map(([key, value]) => [key, value.replace(PLACEHOLDER, (_, name) => {
+    if (!Object.hasOwn(outputs, name)) throw new InputError(`The variable ${key} needs the output "${name}", which infra/ does not have.`);
+    return outputs[name];
+  })]));
+}
+
 // src/plan.ts
-function settingsOf({ runtime, ...basics }, environment) {
+function settingsOf({ runtime, ...basics }, environment, outputs) {
   const { replicas, resources, env: env2 } = runtime;
   const name = environment;
-  return { ...basics, replicas: replicas?.[name] ?? 1, ...resources && { resources }, env: { ...env2?.all, ...env2?.[name] } };
+  return { ...basics, replicas: replicas?.[name] ?? 1, ...resources && { resources }, env: fillIn({ ...env2?.all, ...env2?.[name] }, outputs) };
 }
 
 // src/promotion.ts
@@ -27408,7 +27423,7 @@ async function promote(api, request, cleanMerges2) {
   if (!app.environments.includes(environment)) throw new InputError(`${app.app} has no environment ${environment}.`);
   if (image !== app.image) throw new InputError(`${image} is not the image of ${app.app}.`);
   if (!/^sha256:[0-9a-f]{64}$/.test(digest)) throw new InputError("The digest is not valid.");
-  const promotion = { app: app.app, environment, image, digest, deploy: settingsOf(deploy, environment), commit, branch, startedBy, run: runUrl };
+  const promotion = { app: app.app, environment, image, digest, deploy: settingsOf(deploy, environment, request.outputs), commit, branch, startedBy, run: runUrl };
   if (!PROTECTED.includes(environment)) {
     requireNewest(request);
     return { ...promotion, authors: [], approvers: [] };
@@ -27458,6 +27473,7 @@ await runAction("Promotion", async () => {
     image: input2("image"),
     digest: input2("digest"),
     deploy: JSON.parse(input2("deploy")),
+    outputs: JSON.parse(input2("outputs")),
     commit: env("GITHUB_SHA"),
     branch: env("GITHUB_REF_NAME"),
     startedBy: env("GITHUB_TRIGGERING_ACTOR"),

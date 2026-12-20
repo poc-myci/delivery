@@ -12,7 +12,9 @@ const App = z
     path: z.string().regex(/^[\w-]+(\/[\w-]+)*$/, 'must be a relative directory').default('.'),
     image: z.string().regex(/^ghcr\.io\/[a-z0-9-]+\/[a-z0-9-]+$/),
     environments: z.array(z.enum(ENVIRONMENTS)),
-    approvers: z.array(z.string().min(1)),
+    /** Whether the app may have infra/. github-config then makes its roles in AWS. */
+  infrastructure: z.boolean().optional(),
+  approvers: z.array(z.string().min(1)),
     waivers: z
       .array(
         z.strictObject({

@@ -64,6 +64,7 @@ jobs:
           image: ${{ needs.verify.outputs.image }}
           digest: ${{ needs.verify.outputs.digest }}
           deploy: ${{ needs.verify.outputs.deploy }}
+          infra: ${{ needs.verify.outputs.infra }}
 
   prove-dev:
     needs: [verify, handoff-dev]
@@ -96,6 +97,7 @@ jobs:
           image: ${{ needs.verify.outputs.image }}
           digest: ${{ needs.verify.outputs.digest }}
           deploy: ${{ needs.verify.outputs.deploy }}
+          infra: ${{ needs.verify.outputs.infra }}
 
   prove-staging:
     needs: [verify, handoff-staging]
@@ -118,10 +120,24 @@ jobs:
     if: contains(fromJSON(needs.verify.outputs.environments), 'prod') && !github.event.inputs.action # by hand, a branch stops before prod
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: { contents: read }
+    permissions: { contents: read, id-token: write }
+    outputs: { plan: "${{ steps.infra.outputs.digest }}" }
     steps:
       - uses: $/actions/hold
         with: { environment: prod, token: "${{ github.token }}" }
+      - uses: $/actions/guard # before the job asks for the role in AWS
+        with: { environment: prod, environments: "${{ needs.verify.outputs.environments }}" }
+      # The approver sees on the page of this run what would change. After the approval, exactly this is applied.
+      - if: needs.verify.outputs.infra == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: infra
+        if: needs.verify.outputs.infra == 'true'
+        uses: $/actions/infra
+        with: { mode: plan, environment: prod }
+      - if: needs.verify.outputs.infra == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: infra-plan, path: "${{ runner.temp }}/plan/plan", overwrite: true, retention-days: 30 }
 
   approve-prod:
     needs: [verify, prove-staging, hold-prod]
@@ -135,7 +151,7 @@ jobs:
       - run: echo "Reviewed"
 
   handoff-prod:
-    needs: [verify, approve-prod]
+    needs: [verify, hold-prod, approve-prod]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency: { group: "handoff-prod-${{ github.repository_id }}" }
@@ -150,6 +166,8 @@ jobs:
           image: ${{ needs.verify.outputs.image }}
           digest: ${{ needs.verify.outputs.digest }}
           deploy: ${{ needs.verify.outputs.deploy }}
+          infra: ${{ needs.verify.outputs.infra }}
+          plan: ${{ needs.hold-prod.outputs.plan }}
 
   prove-prod:
     needs: [verify, handoff-prod]
