@@ -67,7 +67,7 @@ This loosens two rules. Dev and staging run code that nobody reviewed, and no lo
 - [x] Make a template repo with a Dockerfile, `delivery.yaml` and a README: `app-template`.
 - [x] Drop stale releases: when a newer release of the same branch waits for prod, GitHub cancels the older one.
 - [x] Roll it out to the clusters.
-- [ ] Add an app from the template: `hello-app`.
+- [x] Add an app from the template: `hello-app`.
 
 *Done when* a new app reaches dev after one pull request in `delivery`, and the only steps by hand are the ones in the checklist.
 

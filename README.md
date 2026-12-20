@@ -171,7 +171,7 @@ A pull request is told about the first two at once, in its check `verify`.
 1. The app team creates a public repo from the template [`app-template`](https://github.com/poc-myci/app-template), which has a small app, a `Dockerfile` and a `delivery.yaml`. It has no workflow files, because the platform adds them. The `Dockerfile` ends with a user that is a number and not root, such as `USER 1000`.
 2. Add the app to `apps/apps.yaml` in a pull request. After merging, wait for CI on `main` and move `stable`.
 3. Plan and apply [`github-config`](https://github.com/poc-myci/github-config). It creates the environments, the workflow files and then the branch rule. The workflow file starts the first release. For an app with `infrastructure: true`, apply `aws/` there before that.
-4. By hand: make the app's package public after that release, so that the cluster can read it. This cannot be undone.
+4. Check that the app's package is public after that release, so that the cluster can read it. The package of `hello-app` was. If it is private, make it public by hand. This cannot be undone.
 
 The clusters read the list of apps from `stable`, and make room for a new app by themselves.
 

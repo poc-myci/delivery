@@ -119,7 +119,7 @@ Once for the organization:
 
 For each app:
 
-- Make the package public after its first release, so that the cluster can read it without a credential. This cannot be undone.
+- If the package is private after its first release, make it public, so that the cluster can read it without a credential. This cannot be undone.
 
 ## Risks
 
