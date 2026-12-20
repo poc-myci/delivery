@@ -13,6 +13,7 @@ What is left to build, in order. [`requirements.md`](requirements.md) says what 
 | 3. Any branch in dev and staging | Prod still takes only `main` and `release/*` | R1.3, R1.4 | - |
 | 4. Onboard with less hand work | A new app needs few steps by hand | - | - |
 | 5. Infrastructure for apps | Approved Terraform modules, with outputs in the app's config | R2, R3 | 2 |
+| 6. Service mesh | Canary releases that judge themselves, and an identity for each app | - | 1 |
 
 This is a proof of concept. Guardrails that protect something real, and that do not change the design, wait in [`if-this-were-real.md`](if-this-were-real.md). Decisions that the design rests on, and everything that the demo shows, do not wait.
 
@@ -87,10 +88,21 @@ A rollback does not undo changes to infrastructure.
 
 *Done when* `sample-app` reads the ARN of its own bucket in dev, staging and prod, and every new attack is refused.
 
+## 6. Service mesh
+
+[`service-mesh.md`](service-mesh.md) has the decisions and the plan. Nothing is built yet.
+
+- [ ] Install Istio in ambient mode, without any app in it.
+- [ ] Give each app an identity, and users one gateway.
+- [ ] Release through a canary that Prometheus judges.
+- [ ] Let `delivery.yaml` say who may call an app, and let the cluster check that this was signed.
+- [ ] Show it with `second-app`, `hostile-app` and a live test.
+
+*Done when* a version that fails for real users is taken back by itself, and an app that nobody allowed cannot call another one.
+
 ## Not now
 
 - **Kargo:** it fits Argo CD, but the checks on authors, approvals and signatures would have to be built again around it. Look again with many regions, or with services that are released together.
-- **Canary releases:** they need an ingress or a service mesh to split traffic exactly.
 - A preview environment for each pull request, a portal, a command-line tool, more than one cloud, and many apps in one repo.
 
 ## Releasing these changes
