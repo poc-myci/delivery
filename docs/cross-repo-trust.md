@@ -351,7 +351,7 @@ It works when:
 | Someone changes `release.yml` on `stable` | Branch rules, review, and few people who may move `stable` |
 | A runner of an app team takes the job | Repo-level runners are disabled. AWS cannot check this itself |
 | The role is used outside a release | It can only sign for one App, which can write to one repo. AWS records each use |
-| AWS is unavailable | Wait, or let a person record a release through a pull request in `gitops` |
+| AWS is unavailable | Wait, or open `gitops` for a moment with Terraform, and record the release through a pull request. The Terraform state is in AWS too, so this needs the rule changed by hand when S3 is down |
 | GitHub changes the format of its claims | Scheduled tests find it. A mismatch refuses access, so it fails safely |
 | GitHub App federation becomes flexible enough | Move to it, and remove AWS from this path. The rest stays the same |
 

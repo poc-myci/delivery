@@ -71,7 +71,7 @@ github-config/
 
 One pull request each, so that each can be reverted alone.
 
-- [x] **`gitops`, branch `main`:** it had no rule. Block deletion and force pushes, and require a pull request for everyone except the app `poc-myci-promoter` (App ID 6298382). Rollbacks then go through a pull request too.
+- [x] **`gitops`, branch `main`:** it had no rule. Block deletion and force pushes, and require a pull request for everyone except the app `poc-myci-promoter` (App ID 6298382). Rollbacks then go through a pull request too. Since then, only that app may update it, and a merged pull request may not.
 - [x] **`delivery`, branch `main`:** require a pull request and passing CI.
 - [x] **`github-config`, branch `main`:** the same.
 - [x] **Environments:** set `can_admins_bypass = false`.
@@ -93,7 +93,8 @@ Leave `sha_pinning_required` off. It also applies to reusable workflows, so it w
 
 ### 4. Run it from GitHub Actions
 
-- [ ] Move the state to S3, as step 1 of the [roadmap](roadmap.md) describes, and let `apply.yml` reach it through OIDC.
+- [x] Move the state to S3.
+- [ ] Let `apply.yml` reach it through OIDC.
 - [ ] Create a second GitHub App, `poc-myci-config`, with only the permissions that the plan needs. Keep its key in AWS KMS, like that of `poc-myci-promoter`, with a role that trusts only `apply.yml` on `main` of `github-config`. The provider reads the token from `GITHUB_TOKEN`.
 - [ ] `check.yml`, on pull requests: format, validate and test. It gets no credentials. It exists since step 2, without the tests.
 - [ ] `apply.yml`, on `main`: plan, wait for approval in an environment, then apply exactly the plan that was approved.
@@ -133,7 +134,7 @@ For each app:
 
 | Decision | Suggestion |
 | --- | --- |
-| Where the state lives, from step 4 | S3 in the AWS account `poc-myci`. Until then, a local file |
+| Where the state lives, from step 4 | S3 in the AWS account `poc-myci` |
 | Whether to continue after step 3 | Steps 0 to 3 prove the idea. Step 4 is worth it once more than one person changes the setup |
 
 ## Core configuration
