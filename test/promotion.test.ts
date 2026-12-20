@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import type { GitHub } from '../src/github.ts';
 import { currentRelease, record, recordOf } from '../src/gitops.ts';
-import { promote, type Request } from '../src/promotion.ts';
+import { promote as decide, type Request } from '../src/promotion.ts';
+
+const promote = (api: GitHub, request: Request) => decide(api, request, async () => new Set());
 
 const sha = (digit: string) => digit.repeat(40);
 const request: Request = {

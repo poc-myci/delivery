@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approversOf, authorsOf } from '../src/approval.ts';
+import { approversOf, authorsOf as authors, type Commit, type MergedPull } from '../src/approval.ts';
 
 const by = (login: string, environment = 'prod', state = 'approved') => ({ state, user: { login }, environments: [{ name: environment }] });
 
@@ -22,6 +22,7 @@ describe('approval', () => {
 });
 
 describe('the authors of a change', () => {
+  const authorsOf = (changes: { commit: Commit; pulls: MergedPull[] }[], ...clean: string[]) => authors(changes, new Set(clean));
   const commit = (login: string | null, fields: object = {}) => ({
     sha: 'abc', author: login ? { login } : null, committer: login ? { login } : null, parents: [{}], commit: { verification: { verified: true } }, ...fields,
   });
@@ -46,12 +47,44 @@ describe('the authors of a change', () => {
   });
 
   it('do not include who merged a pull request', () => {
-    expect(authorsOf([{ commit: commit('ana', merge), pulls: [pull('ben', commit('ben'))] }])).toEqual(['ben']);
+    expect(authorsOf([{ commit: commit('ana', { ...merge, sha: 'm' }), pulls: [pull('ben', commit('ben'))] }], 'm')).toEqual(['ben']);
     expect(authorsOf([{ commit: commit('ben', { committer: { login: 'ana' } }), pulls: [pull('ben', commit('ben'))] }])).toEqual(['ben']); // a rebase
   });
 
   it('include who wrote a merge made by hand', () => {
     expect(authorsOf(alone(commit('ana', { ...merge, committer: { login: 'ana' } })))).toEqual(['ana']);
+  });
+
+  it('include who solved a conflict on the website of GitHub', () => {
+    const solved = commit('ana', { ...merge, sha: 'm' });
+    expect(authorsOf([{ commit: commit('ben'), pulls: [pull('ben', commit('ben'), solved)] }])).toEqual(['ben', 'ana']);
+    expect(authorsOf([{ commit: commit('ben'), pulls: [pull('ben', commit('ben'), solved)] }], 'm')).toEqual(['ben']);
+  });
+
+  describe('that a bot committed', () => {
+    const web = { committer: { login: 'web-flow', type: 'User' } };
+    const update = commit('dependabot[bot]', web);
+    const told = commit('github-actions[bot]', web);
+
+    it('are fine in a pull request that Dependabot opened itself', () => {
+      expect(authorsOf([{ commit: update, pulls: [pull('dependabot[bot]', update)] }])).toEqual(['dependabot[bot]']);
+    });
+
+    it.each([
+      ['another bot', [{ commit: commit('ben'), pulls: [pull('ben', told)] }]],
+      ['another bot, in a pull request of Dependabot', [{ commit: update, pulls: [pull('dependabot[bot]', update, told)] }]],
+      ['another bot, without a pull request', alone(told)],
+      ['another bot, as a merge that changes files', [{ commit: commit('ben'), pulls: [pull('ben', commit('github-actions[bot]', merge))] }]],
+      ['another bot, which is named like a person', alone(commit('ben', { author: { login: 'Copilot', type: 'Bot' } }))],
+      ['Dependabot, in the pull request of a person', [{ commit: commit('ben'), pulls: [pull('ben', update)] }]],
+      ['Dependabot, without a pull request', alone(update)],
+    ])('are refused for %s', (_, changes) => {
+      expect(() => authorsOf(changes)).toThrow('which person');
+    });
+
+    it('do not matter for a merge that changes nothing', () => {
+      expect(authorsOf([{ commit: commit('ben'), pulls: [pull('ben', commit('ben'), commit('github-actions[bot]', { ...merge, sha: 'm' }))] }], 'm')).toEqual(['ben']);
+    });
   });
 
   it('must have signed, also in a pull request and for a merge that claims to be from GitHub', () => {

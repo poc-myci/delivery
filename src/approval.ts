@@ -7,17 +7,22 @@ export interface Review {
   environments: { name: string }[];
 }
 
+interface Account {
+  login: string;
+  type?: string;
+}
+
 /** A commit, as GitHub returns it. author is null when its email belongs to no account. */
 export interface Commit {
   sha: string;
-  author: { login: string } | null;
-  committer: { login: string } | null;
+  author: Account | null;
+  committer: Account | null;
   parents: unknown[];
   commit: { verification?: { verified: boolean } };
 }
 
-/** GitHub made this merge itself, so whoever pressed the button wrote nothing. A merge made by hand can hide changes. */
-const isMergeByGitHub = ({ parents, committer, commit }: Commit): boolean =>
+/** GitHub made this merge. It can still hold changes of a person, who solved a conflict on the website. See merges.ts. */
+export const isMergeByGitHub = ({ parents, committer, commit }: Commit): boolean =>
   parents.length > 1 && committer?.login === 'web-flow' && commit.verification?.verified === true;
 
 /** A pull request that was merged, with the commits that were pushed to it. */
@@ -41,12 +46,28 @@ function loginOf(user: { login: string } | null, role: string, sha: string): str
   return user.login;
 }
 
-/** Who wrote a commit, and who made it: one person can commit under the name of another. */
-export function peopleOf(commits: Commit[]): string[] {
+/** Bots that decide themselves what they write. Any other bot writes what somebody told it to, and does not say who. */
+const BOTS: readonly string[] = ['dependabot[bot]'];
+
+/** Commits of a bot count only in a pull request that the same bot opened. */
+function requirePerson({ sha, author, committer }: Commit, openers: string[]): void {
+  for (const account of [author, committer]) {
+    if (!account || (account.type !== 'Bot' && !account.login.endsWith('[bot]'))) continue;
+    if (BOTS.includes(account.login) && openers.includes(account.login)) continue;
+    throw new InputError(`Commit ${sha} was made by ${account.login}, so nobody can tell which person wrote it. Make the change again under your own name.`);
+  }
+}
+
+/**
+ * Who wrote a commit, and who made it: one person can commit under the name of another. Nobody wrote a merge
+ * that is in clean. openers are whoever opened its pull request.
+ */
+export function peopleOf(commits: Commit[], clean: ReadonlySet<string>, openers: string[] = []): string[] {
   commits.forEach(requireSignature);
+  const written = commits.filter(({ sha }) => !clean.has(sha));
+  written.forEach((commit) => requirePerson(commit, openers));
   return [...new Set(
-    commits
-      .filter((commit) => !isMergeByGitHub(commit))
+    written
       .flatMap(({ sha, author, committer }) => [loginOf(author, 'author', sha), loginOf(committer, 'committer', sha)])
       .filter((login) => login !== 'web-flow'), // GitHub itself, for a commit made on its website
   )];
@@ -56,12 +77,14 @@ export function peopleOf(commits: Commit[]): string[] {
  * Everyone who had a hand in a change. A squash keeps one author of a pull request, so the commits
  * that were pushed to it count too.
  */
-export function authorsOf(changes: { commit: Commit; pulls: MergedPull[] }[]): string[] {
+export function authorsOf(changes: { commit: Commit; pulls: MergedPull[] }[], clean: ReadonlySet<string>): string[] {
   const authors = changes.flatMap(({ commit, pulls }) => {
     requireSignature(commit);
+    const openers = pulls.flatMap(({ user }) => (user ? [user.login] : []));
+    if (!clean.has(commit.sha)) requirePerson(commit, openers);
     // The committer of a commit from a pull request may be whoever merged it, who wrote nothing.
-    const own = pulls.length === 0 ? peopleOf([commit]) : isMergeByGitHub(commit) ? [] : [loginOf(commit.author, 'author', commit.sha)];
-    return [...own, ...pulls.flatMap(({ user, commits }) => [...(user ? [user.login] : []), ...peopleOf(commits)])];
+    const own = pulls.length === 0 ? peopleOf([commit], clean) : clean.has(commit.sha) ? [] : [loginOf(commit.author, 'author', commit.sha)];
+    return [...own, ...openers, ...pulls.flatMap(({ user, commits }) => peopleOf(commits, clean, user ? [user.login] : []))];
   });
   return [...new Set(authors)];
 }

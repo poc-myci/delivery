@@ -56,6 +56,8 @@ jobs:
     needs: [plan, checks]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      digest: ${{ steps.digest.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -66,6 +68,9 @@ jobs:
           pull: true
           provenance: false # the job that publishes the image signs it
           outputs: type=oci,dest=${{ runner.temp }}/image.tar
+      - id: digest # before the upload, because another job of the app's run can replace what is uploaded
+        env: { IMAGE_FILE: "${{ runner.temp }}/image.tar" }
+        run: echo "digest=$(skopeo inspect --format '{{.Digest}}' "oci-archive:$IMAGE_FILE")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image
@@ -84,7 +89,7 @@ jobs:
         with: { name: image }
       - id: scan
         uses: $/actions/scan
-        with: { image-file: image.tar, waivers: "${{ needs.plan.outputs.waivers }}" }
+        with: { image-file: image.tar, digest: "${{ needs.build.outputs.digest }}", waivers: "${{ needs.plan.outputs.waivers }}" }
 
   smoke: # app code: starts the image
     needs: [plan, scan]

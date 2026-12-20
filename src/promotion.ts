@@ -1,6 +1,7 @@
 import { approversOf, authorsOf, type Commit, type MergedPull, type Review } from './approval.ts';
 import type { GitHub } from './github.ts';
 import type { Current } from './gitops.ts';
+import type { CleanMerges } from './merges.ts';
 import type { Deploy } from './plan.ts';
 import type { App } from './registry.ts';
 import { InputError } from './schema.ts';
@@ -96,7 +97,7 @@ async function pushedTo(api: GitHub, repo: string, number: number): Promise<Comm
 }
 
 /** Decides whether an image may go to an environment. Throws when it may not. */
-export async function promote(api: GitHub, request: Request): Promise<Promotion> {
+export async function promote(api: GitHub, request: Request, cleanMerges: CleanMerges): Promise<Promotion> {
   const { app, environment, image, digest, deploy, commit, runId, runUrl } = request;
   if (!(app.environments as string[]).includes(environment)) throw new InputError(`${app.app} has no environment ${environment}.`);
   if (image !== app.image) throw new InputError(`${image} is not the image of ${app.app}.`);
@@ -118,7 +119,7 @@ export async function promote(api: GitHub, request: Request): Promise<Promotion>
     }
     changed.push({ commit, pulls });
   }
-  const authors = authorsOf(changed);
+  const authors = authorsOf(changed, await cleanMerges(changed.flatMap(({ commit, pulls }) => [commit, ...pulls.flatMap(({ commits }) => commits)])));
 
   const approvers = PROTECTED.includes(environment)
     ? approversOf(environment, app.approvers, authors, await api.get<Review[]>(`/repos/${app.repo}/actions/runs/${runId}/approvals`))

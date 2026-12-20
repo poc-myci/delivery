@@ -98,6 +98,16 @@ There is no way around staging or the second person. If either is not available,
 
 A critical vulnerability without a fix can block a hotfix that has nothing to do with it. The platform team can then add a waiver to the app in `apps/apps.yaml`, with an owner, a reason and an end date.
 
+## Who wrote a change
+
+Nobody can approve a change of their own for prod. So the platform has to know every person who wrote a part of it, and refuses a change when it cannot:
+
+- Every commit needs a signature that GitHub can verify, and an author with a GitHub account. This includes the commits of a pull request that was squashed.
+- A commit by a bot is refused, because somebody told the bot what to write. Dependabot may commit to the pull requests that it opened itself.
+- Whoever presses the merge button wrote nothing. The platform makes each merge again and compares the files. If they differ, for example because somebody solved a conflict on GitHub's website, that person counts as an author.
+
+A pull request is told about the first two at once, in its check `verify`.
+
 ## Add an app
 
 1. The app team creates a public repo with its code, a `Dockerfile` and a `delivery.yaml`, and without workflow files. The `Dockerfile` ends with a user that is a number and not root, such as `USER 1000`.

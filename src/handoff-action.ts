@@ -2,6 +2,7 @@
 import { env, input, registry, runAction, setOutputs } from './action.ts';
 import { github } from './github.ts';
 import { currentRelease } from './gitops.ts';
+import { cleanMerges } from './merges.ts';
 import type { Deploy } from './plan.ts';
 import { promote } from './promotion.ts';
 import { findApp } from './registry.ts';
@@ -22,7 +23,7 @@ await runAction('Promotion', async () => {
     runId: env('GITHUB_RUN_ID'),
     runUrl: `${env('GITHUB_SERVER_URL')}/${env('GITHUB_REPOSITORY')}/actions/runs/${env('GITHUB_RUN_ID')}`,
     current: await currentRelease(api, app.app, environment),
-  });
+  }, cleanMerges(`${env('GITHUB_SERVER_URL')}/${app.repo}`, input('token')));
   console.log(promotion);
   setOutputs({ promotion: JSON.stringify(promotion) });
 });

@@ -26876,7 +26876,7 @@ function visit(schema, fnOrHandlers) {
     return h ? h(node2, rewritten) : node2;
   };
   const cache = /* @__PURE__ */ new Map();
-  function run(s) {
+  function run2(s) {
     const cached2 = cache.get(s);
     if (cached2 === RESOLVING) {
       return new $ZodLazy({
@@ -26902,21 +26902,21 @@ function visit(schema, fnOrHandlers) {
         let changed = false;
         const newShape = {};
         for (const k of keys) {
-          const mapped = run(oldShape[k]);
+          const mapped = run2(oldShape[k]);
           if (mapped !== oldShape[k])
             changed = true;
           newShape[k] = mapped;
         }
         let newCatchall = def.catchall;
         if (def.catchall) {
-          newCatchall = run(def.catchall);
+          newCatchall = run2(def.catchall);
           if (newCatchall !== def.catchall)
             changed = true;
         }
         return changed ? clone(s, { ...def, shape: newShape, catchall: newCatchall }) : s;
       }
       case "array": {
-        const mapped = run(def.element);
+        const mapped = run2(def.element);
         return mapped === def.element ? s : clone(s, { ...def, element: mapped });
       }
       case "tuple": {
@@ -26924,14 +26924,14 @@ function visit(schema, fnOrHandlers) {
         let changed = false;
         const newItems = [];
         for (const item of oldItems) {
-          const mapped = run(item);
+          const mapped = run2(item);
           if (mapped !== item)
             changed = true;
           newItems.push(mapped);
         }
         let newRest = def.rest;
         if (def.rest) {
-          newRest = run(def.rest);
+          newRest = run2(def.rest);
           if (newRest !== def.rest)
             changed = true;
         }
@@ -26939,12 +26939,12 @@ function visit(schema, fnOrHandlers) {
       }
       case "record":
       case "map": {
-        const newKey = run(def.keyType);
-        const newVal = run(def.valueType);
+        const newKey = run2(def.keyType);
+        const newVal = run2(def.valueType);
         return newKey === def.keyType && newVal === def.valueType ? s : clone(s, { ...def, keyType: newKey, valueType: newVal });
       }
       case "set": {
-        const newVal = run(def.valueType);
+        const newVal = run2(def.valueType);
         return newVal === def.valueType ? s : clone(s, { ...def, valueType: newVal });
       }
       case "union": {
@@ -26952,7 +26952,7 @@ function visit(schema, fnOrHandlers) {
         let changed = false;
         const newOptions = [];
         for (const opt of oldOptions) {
-          const mapped = run(opt);
+          const mapped = run2(opt);
           if (mapped !== opt)
             changed = true;
           newOptions.push(mapped);
@@ -26960,8 +26960,8 @@ function visit(schema, fnOrHandlers) {
         return changed ? clone(s, { ...def, options: newOptions }) : s;
       }
       case "intersection": {
-        const newLeft = run(def.left);
-        const newRight = run(def.right);
+        const newLeft = run2(def.left);
+        const newRight = run2(def.right);
         return newLeft === def.left && newRight === def.right ? s : clone(s, { ...def, left: newLeft, right: newRight });
       }
       case "optional":
@@ -26973,23 +26973,23 @@ function visit(schema, fnOrHandlers) {
       case "nonoptional":
       case "promise":
       case "success": {
-        const newInner = run(def.innerType);
+        const newInner = run2(def.innerType);
         return newInner === def.innerType ? s : clone(s, { ...def, innerType: newInner });
       }
       case "pipe": {
-        const newIn = run(def.in);
-        const newOut = run(def.out);
+        const newIn = run2(def.in);
+        const newOut = run2(def.out);
         return newIn === def.in && newOut === def.out ? s : clone(s, { ...def, in: newIn, out: newOut });
       }
       case "function": {
-        const newInput = run(def.input);
-        const newOutput = run(def.output);
+        const newInput = run2(def.input);
+        const newOutput = run2(def.output);
         return newInput === def.input && newOutput === def.output ? s : clone(s, { ...def, input: newInput, output: newOutput });
       }
       case "lazy": {
         const original = def.getter;
         const { _cachedInner, ...rest } = def;
-        return clone(s, { ...rest, getter: () => run(original()) });
+        return clone(s, { ...rest, getter: () => run2(original()) });
       }
       // A leaf by choice: `parts` are regex fragments, not data positions.
       case "template_literal":
@@ -27020,7 +27020,7 @@ function visit(schema, fnOrHandlers) {
       }
     }
   }
-  return run(schema);
+  return run2(schema);
 }
 
 // node_modules/zod/v4/classic/deep-partial.js
@@ -27228,10 +27228,17 @@ var textOf = (file2) => Buffer.from(file2.content, "base64").toString();
 async function currentRelease(api, app, environment) {
   const file2 = await read(api, app, environment);
   if (!file2) return void 0;
-  const { commit, run } = (0, import_yaml2.parse)(textOf(file2)) ?? {};
+  const { commit, run: run2 } = (0, import_yaml2.parse)(textOf(file2)) ?? {};
   if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit)) throw new Error(`${pathOf(app, environment)} does not say which commit it runs`);
-  return { commit, run: String(run) };
+  return { commit, run: String(run2) };
 }
+
+// src/merges.ts
+import { execFile } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join as join2 } from "node:path";
+import { promisify } from "node:util";
 
 // src/approval.ts
 var isMergeByGitHub = ({ parents, committer, commit }) => parents.length > 1 && committer?.login === "web-flow" && commit.verification?.verified === true;
@@ -27246,18 +27253,30 @@ function loginOf(user, role, sha) {
   }
   return user.login;
 }
-function peopleOf(commits) {
+var BOTS = ["dependabot[bot]"];
+function requirePerson({ sha, author, committer }, openers) {
+  for (const account of [author, committer]) {
+    if (!account || account.type !== "Bot" && !account.login.endsWith("[bot]")) continue;
+    if (BOTS.includes(account.login) && openers.includes(account.login)) continue;
+    throw new InputError(`Commit ${sha} was made by ${account.login}, so nobody can tell which person wrote it. Make the change again under your own name.`);
+  }
+}
+function peopleOf(commits, clean, openers = []) {
   commits.forEach(requireSignature);
+  const written = commits.filter(({ sha }) => !clean.has(sha));
+  written.forEach((commit) => requirePerson(commit, openers));
   return [...new Set(
-    commits.filter((commit) => !isMergeByGitHub(commit)).flatMap(({ sha, author, committer }) => [loginOf(author, "author", sha), loginOf(committer, "committer", sha)]).filter((login) => login !== "web-flow")
+    written.flatMap(({ sha, author, committer }) => [loginOf(author, "author", sha), loginOf(committer, "committer", sha)]).filter((login) => login !== "web-flow")
     // GitHub itself, for a commit made on its website
   )];
 }
-function authorsOf(changes2) {
+function authorsOf(changes2, clean) {
   const authors = changes2.flatMap(({ commit, pulls }) => {
     requireSignature(commit);
-    const own2 = pulls.length === 0 ? peopleOf([commit]) : isMergeByGitHub(commit) ? [] : [loginOf(commit.author, "author", commit.sha)];
-    return [...own2, ...pulls.flatMap(({ user, commits }) => [...user ? [user.login] : [], ...peopleOf(commits)])];
+    const openers = pulls.flatMap(({ user }) => user ? [user.login] : []);
+    if (!clean.has(commit.sha)) requirePerson(commit, openers);
+    const own2 = pulls.length === 0 ? peopleOf([commit], clean) : clean.has(commit.sha) ? [] : [loginOf(commit.author, "author", commit.sha)];
+    return [...own2, ...openers, ...pulls.flatMap(({ user, commits }) => peopleOf(commits, clean, user ? [user.login] : []))];
   });
   return [...new Set(authors)];
 }
@@ -27269,6 +27288,37 @@ function approversOf(environment, team, authors, history2) {
     throw new InputError(`${environment} needs approval by one of its approvers (${team.join(", ")}) who did not write the change (${authors.join(", ")}).${forgotten}`);
   }
   return [...new Set(valid)];
+}
+
+// src/merges.ts
+var run = promisify(execFile);
+function cleanMerges(url3, token) {
+  return async (commits) => {
+    const merges = [...new Map(commits.filter(isMergeByGitHub).map((commit) => [commit.sha, commit])).values()];
+    const clean = /* @__PURE__ */ new Set();
+    if (merges.length === 0) return clean;
+    const dir = await mkdtemp(join2(tmpdir(), "merges-"));
+    const header = token && `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`;
+    const secret = header ? { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.extraHeader", GIT_CONFIG_VALUE_0: header } : {};
+    const git = async (...args) => (await run("git", ["-C", dir, ...args], { env: { ...process.env, ...secret, GIT_TERMINAL_PROMPT: "0" }, timeout: 12e4, maxBuffer: 2 ** 26 })).stdout.trim();
+    try {
+      await git("init", "--quiet", "--bare");
+      await git("remote", "add", "origin", url3);
+      await git("fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", ...merges.map(({ sha }) => sha));
+      for (const { sha } of merges) {
+        const [tree, ...parents] = (await git("show", "--no-patch", "--format=%T %P", sha)).split(" ");
+        if (parents.length !== 2) continue;
+        const again = await git("merge-tree", "--write-tree", "--no-messages", parents[0], parents[1]).catch((err) => {
+          if (err.code === 1) return void 0;
+          throw err;
+        });
+        if (again === tree) clean.add(sha);
+      }
+      return clean;
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  };
 }
 
 // src/promotion.ts
@@ -27285,7 +27335,7 @@ async function history(api, { app, commit }) {
     if (batch.length < PAGE) return commits;
   }
 }
-var numberOf = (run) => Number(/\/actions\/runs\/(\d+)$/.exec(run)?.[1] ?? 0);
+var numberOf = (run2) => Number(/\/actions\/runs\/(\d+)$/.exec(run2)?.[1] ?? 0);
 async function changes(api, request) {
   const { app, commit } = request;
   let current = request.current?.commit ?? app.baseline;
@@ -27320,7 +27370,7 @@ async function pushedTo(api, repo, number4) {
     if (batch.length < PAGE) return commits;
   }
 }
-async function promote(api, request) {
+async function promote(api, request, cleanMerges2) {
   const { app, environment, image, digest, deploy, commit, runId, runUrl } = request;
   if (!app.environments.includes(environment)) throw new InputError(`${app.app} has no environment ${environment}.`);
   if (image !== app.image) throw new InputError(`${image} is not the image of ${app.app}.`);
@@ -27341,7 +27391,7 @@ async function promote(api, request) {
     }
     changed.push({ commit: commit2, pulls });
   }
-  const authors = authorsOf(changed);
+  const authors = authorsOf(changed, await cleanMerges2(changed.flatMap(({ commit: commit2, pulls }) => [commit2, ...pulls.flatMap(({ commits: commits2 }) => commits2)])));
   const approvers = PROTECTED.includes(environment) ? approversOf(environment, app.approvers, authors, await api.get(`/repos/${app.repo}/actions/runs/${runId}/approvals`)) : [];
   return { app: app.app, environment, image, digest, deploy, commit, authors, approvers, run: runUrl };
 }
@@ -27364,13 +27414,13 @@ async function contains(api, app, commit, other) {
 async function requireNoHold(api, app, environment, commit) {
   const held = await holdOf(api, app.app, environment);
   if (!held) return;
-  const { bad, by, run, fix } = held.hold;
+  const { bad, by, run: run2, fix } = held.hold;
   if (fix) {
     if (await contains(api, app, commit, fix)) return;
     throw new InputError(`${environment} was rolled back from ${bad}, and takes only releases that have the fix ${fix}. This one does not.`);
   }
   throw new InputError(
-    `${by} rolled ${environment} back from ${bad}, so it takes no releases: ${run}. Does this release have the fix? Then an approver runs the workflow "delivery" by hand with "${RESUME}" and the commit of the fix, and runs the failed jobs of this run again.`
+    `${by} rolled ${environment} back from ${bad}, so it takes no releases: ${run2}. Does this release have the fix? Then an approver runs the workflow "delivery" by hand with "${RESUME}" and the commit of the fix, and runs the failed jobs of this run again.`
   );
 }
 
@@ -27390,7 +27440,7 @@ await runAction("Promotion", async () => {
     runId: env("GITHUB_RUN_ID"),
     runUrl: `${env("GITHUB_SERVER_URL")}/${env("GITHUB_REPOSITORY")}/actions/runs/${env("GITHUB_RUN_ID")}`,
     current: await currentRelease(api, app.app, environment)
-  });
+  }, cleanMerges(`${env("GITHUB_SERVER_URL")}/${app.repo}`, input2("token")));
   console.log(promotion);
   setOutputs({ promotion: JSON.stringify(promotion) });
 });
