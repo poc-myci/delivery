@@ -1,6 +1,6 @@
 # Plan: move the cluster side out of `delivery`
 
-**Status (20 December 2026):** part 1 is done. Part 2 is approved and in progress: its [steps](#steps) say how far it is. The cluster side is in [`clusters`](https://github.com/poc-myci/clusters).
+**Status (20 December 2026):** both parts are done. The cluster side is in [`clusters`](https://github.com/poc-myci/clusters).
 
 ## Why
 
@@ -25,7 +25,7 @@ The registry stays in `delivery`, because the approval check needs it. The workf
 1. Done: #17 puts the last good release back after a failure. A release of `sample-app` that failed on purpose proved it in dev. This belongs to step 12 of the [roadmap](roadmap.md).
 2. Done: part 1.
 3. Done: three apps were released from the new setup, and part 2 was approved.
-4. Part 2, before rollback, hotfix and app settings (steps 7, 8 and 5). All three build on what `gitops` contains.
+4. Done: part 2, before rollback, hotfix and app settings (steps 7, 8 and 5). All three build on what `gitops` contains.
 
 KMS (step 11) is not affected, and can happen at any time. #12 changes one rule in `cluster/policy.yaml`, but it waits for KMS. So part 1 does not wait for it: that change is a pull request of its own, poc-myci/clusters#2. It must not reach prod before #12 is on `stable`.
 
@@ -89,16 +89,16 @@ The first plan was to write both files for a while. Instead, the platform's code
 - [x] Write the chart. For all 7 releases that were running, it makes exactly the objects that `src/gitops.ts` wrote.
 - [x] Test both sides. The tests of `delivery` give its records to the chart. `test-releases.sh` in `clusters` releases records in a temporary cluster, also ones that fail their tests, take too long, never get ready or have an unknown field.
 - [x] Write a record for each app that runs (poc-myci/gitops#1).
-- [ ] Switch dev to the chart, then staging, then prod. No pod should restart.
-- [ ] Let `delivery` write records, and move `stable`.
-- [ ] Let a release fail on purpose, and check that `restore` puts the last record back. Then release `sample-app` to prod.
-- [ ] Remove the old files from `gitops`.
+- [x] Switch dev to the chart, then staging, then prod. No pod restarted.
+- [x] Let `delivery` write records, and move `stable` (#21).
+- [x] Let a release fail on purpose, and check that `restore` puts the last record back. Then release `sample-app` to prod.
+- [x] Remove the old files from `gitops` (poc-myci/gitops#2).
 
 *Done when* a change to a probe or a Rollout needs no pull request in `delivery`, and a record with an unknown field is refused.
 
 **About `restore`:** it looks for the last good release in the history of the app's record, and a new file has no history. So each app is synced once after the switch. The cluster then reports that its first record works, and a failed release can be put back from the start.
 
-**Undo:** until `stable` moves, an environment can switch back to the old file. After that, revert in both repos.
+**Undo:** revert in all three repos. The old files are in the history of `gitops`.
 
 ## Decisions to make
 
