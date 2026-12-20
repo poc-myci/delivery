@@ -38,3 +38,21 @@ done
 if gh api "repos/$ORG/gitops/contents/holds/prod/$A.yaml" -H 'Accept: application/vnd.github.raw' 2>/dev/null | grep -q '^bad:' &&
   ! gh api "repos/$ORG/gitops/contents/holds/prod/$A.yaml" -H 'Accept: application/vnd.github.raw' | grep -q '^fix:'; then fail "prod holds releases of $A, and nobody has named the fix yet"; fi
 [ "$(gh run list -R $ORG/$A --workflow delivery.yml --json status --jq '[.[] | select(.status != "completed")] | length')" = 0 ] || fail "$A is being released already"
+
+# start_users ENVIRONMENT - keeps asking for the page through the ingress gateway, as a browser would
+start_users() {
+  answers=$(mktemp)
+  KUBECONFIG=$STATE/$1.kubeconfig kubectl port-forward -n ingress service/ingress-istio 18443:443 >/dev/null 2>&1 &
+  forward=$!
+  while :; do
+    curl -sk -m 5 -o /dev/null -w '%{http_code}\n' --resolve "$A.$1.localhost:18443:127.0.0.1" "https://$A.$1.localhost:18443/" >>"$answers" || true
+    sleep 0.2
+  done &
+  asking=$!
+  trap 'kill $forward $asking 2>/dev/null' EXIT
+}
+# stop_users - sets good_answers and bad_answers
+stop_users() {
+  kill $forward $asking 2>/dev/null || true
+  good_answers=$(grep -c '^200' "$answers" || true) bad_answers=$(grep -c '^5' "$answers" || true)
+}

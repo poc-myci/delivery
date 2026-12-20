@@ -48,10 +48,11 @@ live/run.sh
 
 It takes about an hour and a half. It uses the real repos and the local clusters of all three environments, which have to run:
 
-- **`live/releases.sh`** releases `sample-app`, sends a release that fails its tests, rolls prod back, and checks that the hold stops the next release until an approver names the fix.
+- **`live/releases.sh`** releases `sample-app`, sends a release that fails only for users and one that fails its tests, rolls prod back, and checks that the hold stops the next release until an approver names the fix.
 - **`live/hotfix.sh`** takes a hotfix to prod while `main` holds other work, and merges it back.
 - **`live/branches.sh`** releases a branch that nobody merged to staging, and expects prod to refuse it.
 - **`live/stale.sh`** lets two releases wait for prod, and expects GitHub to cancel the older one.
+- **`live/callers.sh`** checks that `second-app` reaches `sample-app`, and that `hostile-app` does not, in any of three ways.
 - **`live/attacks.sh`** starts every attack of `hostile-app`, and expects each to be refused.
 
 Prod waits for an approver several times. Set `APPROVER_TOKEN_FILE` to the file with a token of that person to do this without them.
