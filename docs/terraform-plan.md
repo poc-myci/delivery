@@ -116,7 +116,6 @@ Once for the organization:
 
 For each app:
 
-- Add a trust policy to `poc-myci-promoter`: the app's repo, `.github/workflows/delivery.yml`, branch `main`, the events `push` and `workflow_dispatch`, and a `job_workflow_ref` claim for `release.yml@stable`. A release starts with a push, and a rollback by hand. An App can have 10 policies, which limits the number of apps until GitHub raises it.
 - Make the package public after its first release, so that the cluster can read it without a credential. This cannot be undone.
 
 ## Risks

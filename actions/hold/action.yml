@@ -1,0 +1,8 @@
+name: hold
+description: Fails when an environment takes no releases after a rollback
+inputs:
+  environment: { description: The environment of the release, required: true }
+  token: { description: A token that can read public repos, required: true }
+runs:
+  using: node24
+  main: dist/index.mjs

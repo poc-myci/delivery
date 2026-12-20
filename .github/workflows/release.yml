@@ -111,8 +111,20 @@ jobs:
           digest: ${{ needs.verify.outputs.digest }}
           commit: ${{ needs.handoff-staging.outputs.commit }}
 
-  approve-prod:
+  # GitHub forgets an approval when failed jobs run again. So a release that a rollback keeps out has to stop before
+  # somebody approves it. handoff-prod checks this again.
+  hold-prod:
     needs: [verify, prove-staging]
+    if: contains(fromJSON(needs.verify.outputs.environments), 'prod')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { contents: read }
+    steps:
+      - uses: $/actions/hold
+        with: { environment: prod, token: "${{ github.token }}" }
+
+  approve-prod:
+    needs: [verify, prove-staging, hold-prod]
     if: contains(fromJSON(needs.verify.outputs.environments), 'prod')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
