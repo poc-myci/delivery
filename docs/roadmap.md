@@ -9,7 +9,7 @@ What is left to build, in order. [`requirements.md`](requirements.md) says what 
 | Step | Result | Meets | Needs |
 | --- | --- | --- | --- |
 | 1. Make changes to the platform safe | Done, except for two steps by hand | - | - |
-| 2. Hotfix | A fix reaches prod through staging, without the rest of `main` | R1.3 in part, R4 | - |
+| 2. Hotfix (in progress) | A fix reaches prod through staging, without the rest of `main` | R1.3 in part, R4 | - |
 | 3. App settings | Replicas, resources and variables, covered by the approval | - | - |
 | 4. Any branch in dev and staging | Prod still takes only `main` and `release/*` | R1.3, R1.4 | 2 |
 | 5. Onboard with less hand work | A new app needs few steps by hand | - | 1 |
@@ -25,6 +25,8 @@ Done, except for two steps by hand:
 - [ ] Subscribe to the alerts. The README of [`github-config`](https://github.com/poc-myci/github-config) has the command.
 
 ## 2. Hotfix
+
+**In progress.** The code and its unit tests are written, on the branch `hotfix`. The cluster policy is in [clusters #5](https://github.com/poc-myci/clusters/pull/5). Nothing is live yet, so every box below stays open.
 
 1. Create `release/NAME` from the commit that prod runs.
 2. Open a pull request to it. The same checks run.
