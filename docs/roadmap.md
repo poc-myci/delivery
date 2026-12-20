@@ -208,7 +208,7 @@ GitHub's trust policies for an App name one repo and one branch each, and an App
 - [x] Choose the cloud, the account and the region: AWS, an account of its own, `eu-west-2`.
 - [x] Write the role and the key in Terraform, in `aws/` of `github-config`. Keep them apart from the GitHub setup, so that one plan cannot change both.
 - [x] Prove the trust: `release.yml@stable` gets the role, and a job of `hostile-app` does not (`attack-signing-key`).
-- [ ] Show that another branch of `release.yml` is refused too.
+- [x] Show that another branch of `release.yml` is refused too.
 - [x] Create a new private key for the App, import it, and delete the local copy.
 - [x] Let `promote` get its token through the key store, and revoke the token when the job ends.
 - [x] Finish the first release of `second-app`. Its trust policy works.
