@@ -62,8 +62,11 @@ So a new item goes here only if the design would stay the same once it is added.
 
 | Now | If this were real |
 | --- | --- |
-| Planned for the AWS account that also has the signing key, with roles that reach only an app's own resources | An account per environment, and none of them has the key |
+| It is in the AWS account that also has the signing key, with roles that reach only an app's own resources | An account per environment, and none of them has the key |
 | Covered by the general review of threats | A review of its own, because it brings cloud credentials |
+| The role that plans a change for prod can also apply it | A role that can only read makes the plan, and only the job after the approval gets the other one |
+| The plan is kept as an artifact of a public run | It is encrypted, because a plan can contain more than its summary shows |
+| A person applies `github-config` before an app can use its role | The role is made together with the app |
 
 ## Needs a paid plan
 

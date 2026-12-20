@@ -62,10 +62,11 @@ This loosens two rules. Dev and staging run code that nobody reviewed, and no lo
 
 ## 4. Onboard with less hand work
 
-- [ ] Let each cluster read the list of apps from the registry. Today a person runs a script with the names.
-- [ ] Choose how a cluster reads a new app's image. For the proof of concept, a person may go on making the package public.
-- [ ] Make a template repo with a Dockerfile, `delivery.yaml` and a README.
-- [ ] Drop stale releases: when a newer run waits for the same environment, say so instead of failing after the approval.
+- [x] Let each cluster read the list of apps from the registry, and make a namespace and an application for each.
+- [x] Choose how a cluster reads a new app's image. For the proof of concept, a person goes on making the package public.
+- [x] Make a template repo with a Dockerfile, `delivery.yaml` and a README: `app-template`.
+- [x] Drop stale releases: when a newer release of the same branch waits for prod, GitHub cancels the older one.
+- [ ] Roll it out to the clusters, and add an app from the template.
 
 *Done when* a new app reaches dev after one pull request in `delivery`, and the only steps by hand are the ones in the checklist.
 
