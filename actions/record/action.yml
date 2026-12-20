@@ -2,6 +2,7 @@ name: record
 description: Writes a signed promotion to the GitOps repo
 inputs:
   promotion: { description: "The promotion, as JSON", required: true }
+  bundle: { description: The file with the signed promotion, required: true }
   token: { description: A token that can write to the GitOps repo, required: true }
 outputs:
   commit: { description: The commit in the GitOps repo that has the release }

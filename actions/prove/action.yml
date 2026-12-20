@@ -10,7 +10,7 @@ runs:
   using: composite
   steps:
     - uses: $/actions/guard
-      with: { environments: "${{ inputs.environments }}" }
+      with: { environments: "${{ inputs.environments }}", environment: "${{ inputs.environment }}" }
     - id: outcome
       uses: $/actions/outcome
       with:

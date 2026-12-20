@@ -27228,9 +27228,9 @@ var textOf = (file2) => Buffer.from(file2.content, "base64").toString();
 async function currentRelease(api, app, environment) {
   const file2 = await read(api, app, environment);
   if (!file2) return void 0;
-  const { commit, run: run2 } = (0, import_yaml2.parse)(textOf(file2)) ?? {};
+  const { commit, run: run2, branch } = (0, import_yaml2.parse)(textOf(file2)) ?? {};
   if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit)) throw new Error(`${pathOf(app, environment)} does not say which commit it runs`);
-  return { commit, run: String(run2) };
+  return { commit, run: String(run2), ...branch && { branch: String(branch) } };
 }
 
 // src/merges.ts
@@ -27321,6 +27321,13 @@ function cleanMerges(url3, token) {
   };
 }
 
+// src/plan.ts
+function settingsOf({ runtime, ...basics }, environment) {
+  const { replicas, resources, env: env2 } = runtime;
+  const name = environment;
+  return { ...basics, replicas: replicas?.[name] ?? 1, ...resources && { resources }, env: { ...env2?.all, ...env2?.[name] } };
+}
+
 // src/promotion.ts
 var PROTECTED = ["prod"];
 var MAX_COMMITS = 250;
@@ -27336,6 +27343,13 @@ async function history(api, { app, commit }) {
   }
 }
 var numberOf = (run2) => Number(/\/actions\/runs\/(\d+)$/.exec(run2)?.[1] ?? 0);
+var isProtected = (branch = "main") => /^(main|release\/.+)$/.test(branch);
+function requireNewest({ branch, runId, current }) {
+  if (isProtected(branch) && !isProtected(current?.branch)) return;
+  if (current && Number(runId) < numberOf(current.run)) {
+    throw new InputError(`This run is older than the one that released what the environment runs now (${current.commit}). Start a new one.`);
+  }
+}
 async function changes(api, request) {
   const { app, commit } = request;
   let current = request.current?.commit ?? app.baseline;
@@ -27349,13 +27363,12 @@ async function changes(api, request) {
     `/repos/${app.repo}/compare/${current}...${commit}`
   );
   const { status } = comparison;
-  if (status === "diverged" && PROTECTED.includes(request.environment)) {
+  if (status === "diverged") {
     throw new InputError(
       `${request.environment} runs ${current}, and this release does not have that commit, so it would undo it. If it came from a release branch, merge that branch into this one first, with a merge commit and not a squash.`
     );
   }
-  const newer = status === "diverged" && Number(request.runId) > numberOf(request.current?.run ?? "");
-  if (status !== "ahead" && !newer) {
+  if (status !== "ahead") {
     throw new InputError(`This run is older than what the environment runs now (${current}). To go back, an approver runs the workflow "delivery" by hand.`);
   }
   if (comparison.commits.length !== comparison.total_commits) throw tooMany();
@@ -27370,18 +27383,15 @@ async function pushedTo(api, repo, number4) {
     if (batch.length < PAGE) return commits;
   }
 }
-async function promote(api, request, cleanMerges2) {
-  const { app, environment, image, digest, deploy, commit, runId, runUrl } = request;
-  if (!app.environments.includes(environment)) throw new InputError(`${app.app} has no environment ${environment}.`);
-  if (image !== app.image) throw new InputError(`${image} is not the image of ${app.app}.`);
-  if (!/^sha256:[0-9a-f]{64}$/.test(digest)) throw new InputError("The digest is not valid.");
+async function writers(api, request, cleanMerges2) {
+  const { app } = request;
   const commits = await changes(api, request);
   const merged = /* @__PURE__ */ new Map();
   const changed = [];
-  for (const commit2 of commits) {
+  for (const commit of commits) {
     const pulls = [];
     const found = await api.get(
-      `/repos/${app.repo}/commits/${commit2.sha}/pulls?per_page=100`
+      `/repos/${app.repo}/commits/${commit.sha}/pulls?per_page=100`
     );
     for (const { number: number4, user, merged_at } of found) {
       if (merged_at === null) continue;
@@ -27389,11 +27399,23 @@ async function promote(api, request, cleanMerges2) {
       merged.set(number4, pull);
       pulls.push(pull);
     }
-    changed.push({ commit: commit2, pulls });
+    changed.push({ commit, pulls });
   }
-  const authors = authorsOf(changed, await cleanMerges2(changed.flatMap(({ commit: commit2, pulls }) => [commit2, ...pulls.flatMap(({ commits: commits2 }) => commits2)])));
-  const approvers = PROTECTED.includes(environment) ? approversOf(environment, app.approvers, authors, await api.get(`/repos/${app.repo}/actions/runs/${runId}/approvals`)) : [];
-  return { app: app.app, environment, image, digest, deploy, commit, authors, approvers, run: runUrl };
+  return authorsOf(changed, await cleanMerges2(changed.flatMap(({ commit, pulls }) => [commit, ...pulls.flatMap(({ commits: commits2 }) => commits2)])));
+}
+async function promote(api, request, cleanMerges2) {
+  const { app, environment, image, digest, deploy, commit, branch, startedBy, runId, runUrl } = request;
+  if (!app.environments.includes(environment)) throw new InputError(`${app.app} has no environment ${environment}.`);
+  if (image !== app.image) throw new InputError(`${image} is not the image of ${app.app}.`);
+  if (!/^sha256:[0-9a-f]{64}$/.test(digest)) throw new InputError("The digest is not valid.");
+  const promotion = { app: app.app, environment, image, digest, deploy: settingsOf(deploy, environment), commit, branch, startedBy, run: runUrl };
+  if (!PROTECTED.includes(environment)) {
+    requireNewest(request);
+    return { ...promotion, authors: [], approvers: [] };
+  }
+  const authors = await writers(api, request, cleanMerges2);
+  const reviews = await api.get(`/repos/${app.repo}/actions/runs/${runId}/approvals`);
+  return { ...promotion, authors, approvers: approversOf(environment, app.approvers, authors, reviews) };
 }
 
 // src/rollback.ts
@@ -27437,6 +27459,8 @@ await runAction("Promotion", async () => {
     digest: input2("digest"),
     deploy: JSON.parse(input2("deploy")),
     commit: env("GITHUB_SHA"),
+    branch: env("GITHUB_REF_NAME"),
+    startedBy: env("GITHUB_TRIGGERING_ACTOR"),
     runId: env("GITHUB_RUN_ID"),
     runUrl: `${env("GITHUB_SERVER_URL")}/${env("GITHUB_REPOSITORY")}/actions/runs/${env("GITHUB_RUN_ID")}`,
     current: await currentRelease(api, app.app, environment)

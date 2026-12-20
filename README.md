@@ -46,10 +46,11 @@ The rules and environments on GitHub are managed with Terraform, in [`github-con
 live/run.sh
 ```
 
-It takes about forty minutes. It uses the real repos and the local clusters of all three environments, which have to run:
+It takes about fifty minutes. It uses the real repos and the local clusters of all three environments, which have to run:
 
 - **`live/releases.sh`** releases `sample-app`, sends a release that fails its tests, rolls prod back, and checks that the hold stops the next release until an approver names the fix.
 - **`live/hotfix.sh`** takes a hotfix to prod while `main` holds other work, and merges it back.
+- **`live/branches.sh`** releases a branch that nobody merged to staging, and expects prod to refuse it.
 - **`live/attacks.sh`** starts every attack of `hostile-app`, and expects each to be refused.
 
 Prod waits for an approver several times. Set `APPROVER_TOKEN_FILE` to the file with a token of that person to do this without them.
@@ -69,7 +70,31 @@ smoke: { port: 8080, path: /health }
 postDeploy: # optional. Runs in the cluster from the app's own image, before users reach a new version
   run: node smoke/orders.js # APP_URL is the address of the new version. The image needs sh and timeout
   timeoutMinutes: 5 # optional
+runtime: # optional
+  replicas: { prod: 3 } # 1 in an environment without a number
+  resources: { cpu: 100m, memory: 128Mi }
+  env: # an environment's own values come on top of those for all
+    all: { LOG_LEVEL: info }
+    prod: { LOG_LEVEL: warn }
 ```
+
+Everything here is public, so `env` must hold no secrets. The limits are in `policy/policy.yaml`. The smoke test gets the variables for all environments, and the tests after a deploy get only `APP_URL`.
+
+The platform signs the settings with each promotion, so the approval for prod covers them. The cluster refuses a pod with other variables, or tests with another command.
+
+While a release waits for an approver of prod, a newer one of the same branch can arrive there. It contains the older one, so GitHub cancels the older one.
+
+## Release a branch
+
+A merge to `main` is released by itself. To try any other branch, open Actions, then `delivery`, then "Run workflow", and choose the branch. Or:
+
+```sh
+gh workflow run delivery.yml -R poc-myci/sample-app --ref my-branch -f action="release this branch" -f environment=staging # or dev
+```
+
+- It needs no pull request and no approver. It goes through dev first, also on its way to staging.
+- Branches share dev and staging, so the last one wins. The next merge to `main` replaces it. The record in [`gitops`](https://github.com/poc-myci/gitops) says which branch runs and who started it.
+- It never gets to prod. Prod takes only what was pushed to `main` or to a `release/` branch, and both take changes only through pull requests. The prod cluster checks this itself, with what GitHub signed about the run.
 
 ## Roll back
 

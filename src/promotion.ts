@@ -2,7 +2,7 @@ import { approversOf, authorsOf, type Commit, type MergedPull, type Review } fro
 import type { GitHub } from './github.ts';
 import type { Current } from './gitops.ts';
 import type { CleanMerges } from './merges.ts';
-import type { Deploy } from './plan.ts';
+import { settingsOf, type Deploy, type Settings } from './plan.ts';
 import type { App } from './registry.ts';
 import { InputError } from './schema.ts';
 
@@ -13,8 +13,12 @@ export interface Promotion {
   environment: string;
   image: string;
   digest: string;
-  deploy: Deploy;
+  deploy: Settings;
   commit: string;
+  /** The branch that the release started from, and who started it. */
+  branch: string;
+  startedBy: string;
+  /** Only checked for an environment that needs approval. */
   authors: string[];
   /** Empty for an environment that needs no approval. */
   approvers: string[];
@@ -28,6 +32,8 @@ export interface Request {
   digest: string;
   deploy: Deploy;
   commit: string;
+  branch: string;
+  startedBy: string;
   runId: string;
   runUrl: string;
   /** What the environment runs now, if anything. */
@@ -55,6 +61,17 @@ async function history(api: GitHub, { app, commit }: Request): Promise<Commit[]>
 /** GitHub numbers runs in the order in which they were created. */
 const numberOf = (run: string): number => Number(/\/actions\/runs\/(\d+)$/.exec(run)?.[1] ?? 0);
 
+const isProtected = (branch = 'main'): boolean => /^(main|release\/.+)$/.test(branch);
+
+/** Branches replace each other in the environments before prod, and there the newest run wins. A slow or old one must not. */
+function requireNewest({ branch, runId, current }: Request): void {
+  // Or else a branch that somebody tries out would keep a merge that was already on its way from prod, for good.
+  if (isProtected(branch) && !isProtected(current?.branch)) return;
+  if (current && Number(runId) < numberOf(current.run)) {
+    throw new InputError(`This run is older than the one that released what the environment runs now (${current.commit}). Start a new one.`);
+  }
+}
+
 /** Everything that this promotion would add to the environment, and not only the last commit. */
 async function changes(api: GitHub, request: Request): Promise<Commit[]> {
   const { app, commit } = request;
@@ -70,14 +87,12 @@ async function changes(api: GitHub, request: Request): Promise<Commit[]> {
     `/repos/${app.repo}/compare/${current}...${commit}`,
   );
   const { status } = comparison;
-  if (status === 'diverged' && PROTECTED.includes(request.environment)) {
+  if (status === 'diverged') {
     throw new InputError(
       `${request.environment} runs ${current}, and this release does not have that commit, so it would undo it. If it came from a release branch, merge that branch into this one first, with a merge commit and not a squash.`,
     );
   }
-  // Main and a release branch replace each other in the environments before prod, and there the newest run wins.
-  const newer = status === 'diverged' && Number(request.runId) > numberOf(request.current?.run ?? '');
-  if (status !== 'ahead' && !newer) {
+  if (status !== 'ahead') {
     throw new InputError(`This run is older than what the environment runs now (${current}). To go back, an approver runs the workflow "delivery" by hand.`);
   }
   if (comparison.commits.length !== comparison.total_commits) throw tooMany();
@@ -96,13 +111,9 @@ async function pushedTo(api: GitHub, repo: string, number: number): Promise<Comm
   }
 }
 
-/** Decides whether an image may go to an environment. Throws when it may not. */
-export async function promote(api: GitHub, request: Request, cleanMerges: CleanMerges): Promise<Promotion> {
-  const { app, environment, image, digest, deploy, commit, runId, runUrl } = request;
-  if (!(app.environments as string[]).includes(environment)) throw new InputError(`${app.app} has no environment ${environment}.`);
-  if (image !== app.image) throw new InputError(`${image} is not the image of ${app.app}.`);
-  if (!/^sha256:[0-9a-f]{64}$/.test(digest)) throw new InputError('The digest is not valid.');
-
+/** Everyone who had a hand in what this promotion would add. */
+async function writers(api: GitHub, request: Request, cleanMerges: CleanMerges): Promise<string[]> {
+  const { app } = request;
   const commits = await changes(api, request);
   const merged = new Map<number, MergedPull>(); // one pull request can hold many of the commits
   const changed: { commit: Commit; pulls: MergedPull[] }[] = [];
@@ -119,10 +130,22 @@ export async function promote(api: GitHub, request: Request, cleanMerges: CleanM
     }
     changed.push({ commit, pulls });
   }
-  const authors = authorsOf(changed, await cleanMerges(changed.flatMap(({ commit, pulls }) => [commit, ...pulls.flatMap(({ commits }) => commits)])));
+  return authorsOf(changed, await cleanMerges(changed.flatMap(({ commit, pulls }) => [commit, ...pulls.flatMap(({ commits }) => commits)])));
+}
 
-  const approvers = PROTECTED.includes(environment)
-    ? approversOf(environment, app.approvers, authors, await api.get<Review[]>(`/repos/${app.repo}/actions/runs/${runId}/approvals`))
-    : [];
-  return { app: app.app, environment, image, digest, deploy, commit, authors, approvers, run: runUrl };
+/** Decides whether an image may go to an environment. Throws when it may not. */
+export async function promote(api: GitHub, request: Request, cleanMerges: CleanMerges): Promise<Promotion> {
+  const { app, environment, image, digest, deploy, commit, branch, startedBy, runId, runUrl } = request;
+  if (!(app.environments as string[]).includes(environment)) throw new InputError(`${app.app} has no environment ${environment}.`);
+  if (image !== app.image) throw new InputError(`${image} is not the image of ${app.app}.`);
+  if (!/^sha256:[0-9a-f]{64}$/.test(digest)) throw new InputError('The digest is not valid.');
+
+  const promotion = { app: app.app, environment, image, digest, deploy: settingsOf(deploy, environment), commit, branch, startedBy, run: runUrl };
+  if (!PROTECTED.includes(environment)) {
+    requireNewest(request);
+    return { ...promotion, authors: [], approvers: [] };
+  }
+  const authors = await writers(api, request, cleanMerges);
+  const reviews = await api.get<Review[]>(`/repos/${app.repo}/actions/runs/${runId}/approvals`);
+  return { ...promotion, authors, approvers: approversOf(environment, app.approvers, authors, reviews) };
 }
