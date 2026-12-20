@@ -37,6 +37,13 @@ apps:
     approvers: [lukewpc, motysteb]
     baseline: 8944185b43115b8956b1b05b6f70ad8b0e113f5b
 
+  - app: hello-app
+    repo: poc-myci/hello-app
+    repositoryId: 1504397835
+    image: ghcr.io/poc-myci/hello-app
+    environments: [dev, staging]
+    approvers: [lukewpc, motysteb]
+
   # A small app in this repo, so that CI can run the real workflow. It is never released.
   - app: self-test
     repo: poc-myci/delivery

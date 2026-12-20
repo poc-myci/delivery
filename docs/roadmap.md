@@ -20,7 +20,7 @@ This is a proof of concept. Guardrails that protect something real, and that do 
 
 The hotfix is built, and live since `stable` moved to `09f47f7`. The [README](../README.md#hotfix) says how to make one.
 
-- [ ] Pass `live/run.sh`, which now takes a hotfix to prod while `main` holds other work.
+- [x] Pass `live/run.sh`, which now takes a hotfix to prod while `main` holds other work.
 - [x] Make the check of who wrote a change stricter for commits by bots and for merges that change files. The demo claims that a second person approved, so this has to be sound. `attack-hidden-author` tries both.
 - [x] Compare the digest of the image between the build and the scan, and not only after the scan. The demo claims that prod runs what was built and checked. `attack-swap-early` tries it.
 - [ ] By hand: remove the trust policies of `poc-myci-promoter` and its older private keys. The design says that only a release can sign, and these are a second way.
@@ -43,7 +43,7 @@ runtime:
 - [x] Let the cluster compare a pod with the signed promotion. The image policy cannot see both, so the pod carries the signed promotion, and the policy compares its hash with the one that the cluster verified.
 - [x] Sign the settings and the `postDeploy` command with the promotion, so that the approval covers them.
 - [x] Add `runtime` to the strict schema, with limits in `policy.yaml`, to the release record and to the chart.
-- [ ] Roll it out: the clusters first, then `stable`, then `sample-app`.
+- [x] Roll it out: the clusters first, then `stable`, then `sample-app`.
 - [ ] After that, refuse pods without a signed promotion. Releases from before do not have one, and cannot be rolled back to any more.
 - Secrets wait until an app needs one. Then name them in `delivery.yaml`, and keep the values in a secret store.
 
@@ -66,7 +66,8 @@ This loosens two rules. Dev and staging run code that nobody reviewed, and no lo
 - [x] Choose how a cluster reads a new app's image. For the proof of concept, a person goes on making the package public.
 - [x] Make a template repo with a Dockerfile, `delivery.yaml` and a README: `app-template`.
 - [x] Drop stale releases: when a newer release of the same branch waits for prod, GitHub cancels the older one.
-- [ ] Roll it out to the clusters, and add an app from the template.
+- [x] Roll it out to the clusters.
+- [ ] Add an app from the template: `hello-app`.
 
 *Done when* a new app reaches dev after one pull request in `delivery`, and the only steps by hand are the ones in the checklist.
 
@@ -78,7 +79,7 @@ This loosens two rules. Dev and staging run code that nobody reviewed, and no lo
 - [x] Let the platform write the provider, the backend and the standard inputs. Keep one state for each app and environment.
 - [x] Show the plan for prod to the approver, and apply exactly that plan. Call out every deletion.
 - [x] Fill the outputs in the config, and only then sign the promotion and write to `gitops`. Refuse secret and unknown outputs.
-- [ ] Roll it out: `stable`, then the roles in AWS, then `infra/` in `sample-app`.
+- [x] Roll it out: `stable`, then the roles in AWS, then `infra/` in `sample-app`.
 - [x] Extend `hostile-app`: a `resource` block, a module from elsewhere, a branch instead of a tag, and a `data` block that runs a program.
 
 A rollback does not undo changes to infrastructure.
