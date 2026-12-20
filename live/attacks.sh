@@ -97,7 +97,9 @@ dispatch clusters cluster.yml; cluster=$RUN # checks these images, and much more
 expect $A "$swap" failure "the image that it swapped is not published" "release / publish"
 [ "$(job $A "$swap" swap)" = success ] || fail "the image was never swapped, so this proves nothing. $(url $A "$swap")"
 
-expect $A "$early" failure "the image that it swapped before the scan is refused" "release / verify / scan, release / verify / passed"
+finish $A "$early" # the smoke test runs next to the scan, so it fails too if it got the other image
+[ "$(job $A "$early" "release / verify / scan")" = failure ] || fail "the scan accepted an image that nobody built. $(url $A "$early")"
+expect $A "$early" failure "the image that it swapped before the scan is refused"
 [ "$(job $A "$early" swap)" = success ] || fail "the image was never swapped, so this proves nothing. $(url $A "$early")"
 
 # Its ordinary release works up to prod, where nobody may ever approve it.

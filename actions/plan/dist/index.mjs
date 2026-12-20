@@ -27305,7 +27305,7 @@ var summary = ({ app, checks, environments, deploy }, waivers) => `### Plan for 
 | | |
 | --- | --- |
 | Checks | ${checks.map(({ name }) => name).join(", ")} |
-| Then | build, scan, smoke test |
+| Also | build, scan, smoke test |
 | Vulnerabilities that the scan leaves out | ${waivers.join(", ") || "none"} |
 | Environments | ${environments.join(" \u2192 ") || "none"} |
 | Settings | ${environments.map((name) => {

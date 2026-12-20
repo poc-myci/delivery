@@ -23,7 +23,8 @@ The hotfix is built, and live since `stable` moved to `09f47f7`. The [README](..
 - [x] Pass `live/run.sh`, which now takes a hotfix to prod while `main` holds other work.
 - [x] Make the check of who wrote a change stricter for commits by bots and for merges that change files. The demo claims that a second person approved, so this has to be sound. `attack-hidden-author` tries both.
 - [x] Compare the digest of the image between the build and the scan, and not only after the scan. The demo claims that prod runs what was built and checked. `attack-swap-early` tries it.
-- [ ] By hand: remove the trust policies of `poc-myci-promoter` and its older private keys. The design says that only a release can sign, and these are a second way.
+- [x] By hand: remove the trust policies of `poc-myci-promoter`. A release of `hello-app` to dev and staging has worked without them.
+- [ ] By hand: remove the older private keys of `poc-myci-promoter`. The design says that only a release can sign, and these are a second way.
 - [ ] Run the demo, with `motysteb` approving in person. Let them also push to a pull request of somebody else, squash it and approve it, which must be refused. Then delete the token that approved for them in tests.
 
 A hotfix goes through dev too. R4.4 allows it to skip dev, but that saves only about a minute and a half, and would need a signed exception.
