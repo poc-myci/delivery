@@ -22,12 +22,12 @@ The registry stays in `delivery`, because the approval check needs it. The workf
 
 ## When
 
-1. Done: #17 puts the last good release back after a failure. A release of `sample-app` that failed on purpose proved it in dev. This belongs to step 12 of the [roadmap](roadmap.md).
+1. Done: #17 puts the last good release back after a failure. A release of `sample-app` that failed on purpose proved it in dev.
 2. Done: part 1.
 3. Done: three apps were released from the new setup, and part 2 was approved.
-4. Done: part 2, before rollback, hotfix and app settings (steps 7, 8 and 5). All three build on what `gitops` contains.
+4. Done: part 2, before rollback, hotfix and app settings. All three build on what `gitops` contains.
 
-KMS (step 11) is not affected, and can happen at any time. #12 changes one rule in `cluster/policy.yaml`, but it waits for KMS. So part 1 does not wait for it: that change is a pull request of its own, poc-myci/clusters#2. It must not reach prod before #12 is on `stable`.
+KMS is not affected, and can happen at any time. #12 changes one rule in `cluster/policy.yaml`, but it waits for KMS. So part 1 does not wait for it: that change is a pull request of its own, poc-myci/clusters#2. It must not reach prod before #12 is on `stable`.
 
 ## Part 1: move the files
 
@@ -71,7 +71,7 @@ A Helm chart in `clusters` turns the record into a Rollout, its two Services, it
 
 - Write access to `gitops` no longer allows any field of a pod. Only the fields of the record count, and the chart refuses others.
 - `delivery` does not need to know about Rollouts, probes or sync waves.
-- Signing the settings (step 5) becomes simpler, because the record is the thing to sign.
+- Signing the settings ([roadmap](roadmap.md), step 3) becomes simpler, because the record is the thing to sign.
 
 **What it does not give:** the test command still comes from `gitops` without a signature. The cluster policy also stays. It is the check that does not depend on the chart.
 
