@@ -1,6 +1,6 @@
 # Plan: a service mesh, with canary releases and identity between apps
 
-**Status (20 December 2026):** decided, not built. The risky parts were tried in temporary local clusters. See [what was tried](#what-was-tried).
+**Status (20 December 2026):** phases 1 to 3 run in every environment. Phase 4 is built, and goes live with `stable`. See the [phases](#phases).
 
 ## Result
 
@@ -72,11 +72,11 @@ Four rules, from the outside in:
 **The list must be signed, and the cluster must check it.** Otherwise whoever can change `gitops` could open any app. The image policy can check signatures only for pods and what contains a pod template. So:
 
 1. The promotion that `delivery` signs also has `access`.
-2. The chart writes a ReplicaSet `promotion` with 0 pods. It carries the signed promotion, and the callers as a plain annotation.
+2. The chart writes a ReplicaSet `callers` with 0 pods. It carries the signed promotion, and the callers as a plain annotation.
 3. The policy `settings` checks this ReplicaSet as it checks a pod today, and compares the annotation with what was signed.
 4. A `ValidatingAdmissionPolicy` compares each `AuthorizationPolicy` of an app with that ReplicaSet. Without one, it refuses the policy.
 
-This needs no new component. Steps 2 and 4 were tried without signatures. Step 3 has to be proven first, in phase 4.
+This needs no new component. `test.sh` in `clusters` tries it with the real signature of the release in prod. Kubernetes looks for the ReplicaSet before it reads any condition of a policy, so a second policy refuses every other name of an `AuthorizationPolicy`.
 
 During a canary, both versions of an app have the callers of the new release. When the release fails, the old record comes back, and the old callers with it.
 
@@ -85,8 +85,8 @@ During a canary, both versions of an app have the callers of the new release. Wh
 | Step | Dev and staging | Prod |
 | --- | --- | --- |
 | 1. One new pod, no users. Run the app's `postDeploy` tests against it | as today | as today |
-| 2. First share of traffic | 25% for 30 seconds | 10% for 3 minutes |
-| 3. Second share | 50% for 30 seconds | 50% for 5 minutes |
+| 2. First share of traffic | 25% for 30 seconds | 10% for 4 minutes |
+| 3. Second share | 50% for 30 seconds | 50% for 4 minutes |
 | 4. All traffic | | |
 
 **What counts as bad:** more than 5% of the requests to the new version answer with 5xx. The waypoint counts them under the name of the preview Service. The requests of the tests are left out.
@@ -99,7 +99,7 @@ During a canary, both versions of an app have the callers of the new release. Wh
 
 **A rollback** must take minutes, so it skips the canary. It puts an old record back unchanged, so Argo Rollouts sees a version that it knows. `rollbackWindow` lets it go straight there. An older release outside that window goes through the steps.
 
-**A hotfix** goes through the canary. That adds about 10 minutes to the way to prod.
+**A hotfix** goes through the canary. That adds about 8 minutes to the way to prod.
 
 Details that are easy to get wrong:
 
@@ -123,7 +123,7 @@ Details that are easy to get wrong:
 | Gateway API | 1.6.1 | The version that Istio 1.32 is tested with, and not the newest one |
 | Argo Rollouts | 1.11.0 | Already installed |
 | Its Gateway API plugin | 0.18.0 | Copied from its image, so that a start needs no download from GitHub |
-| Prometheus | To be chosen in phase 3 | One pod, a few hours of data, no Grafana |
+| Prometheus | 3.13.7 | One pod, 6 hours of data, no Grafana. It reads only the waypoint |
 
 **Install `cni` with `global.platform=k3s`.** Istio's documentation says `k3d`, but that puts a file where the k3s version of these clusters does not look. No new pod can start then, and a later Helm upgrade does not repair it.
 
@@ -133,8 +133,10 @@ Each phase works by itself. Each goes to dev, then staging, then prod, and is ch
 
 ### 1. Install the mesh, without any app in it
 
-- [ ] Add `mesh.sh` to `clusters`, and run it from `up.sh` before `argocd.sh`. It installs the Gateway API, Istio, the waypoint and the plugin.
-- [ ] Run it in the temporary clusters of CI too. They use kind, so check which platform setting they need.
+Done: poc-myci/clusters#9.
+
+- [x] Add `mesh.sh` to `clusters`, and run it from `up.sh` before `argocd.sh`. It installs the Gateway API, Istio, the waypoint and the plugin.
+- [x] Run it in the temporary clusters of CI too. kind needs no platform setting.
 
 *Done when* all three clusters have the mesh, and `sample-app` releases as before.
 
@@ -142,9 +144,11 @@ Each phase works by itself. Each goes to dev, then staging, then prod, and is ch
 
 ### 2. Identity and the way in
 
-- [ ] Give each app and its tests an account, and let `own-image` allow only these.
-- [ ] Put the namespaces of apps in the mesh, and make it `STRICT`.
-- [ ] Add the ingress gateway and the certificate.
+Done together with phase 3: poc-myci/clusters#10.
+
+- [x] Give each app and its tests an account. `own-image` allows only these in poc-myci/clusters#16, after phase 4.
+- [x] Put the namespaces of apps in the mesh, and make it `STRICT`.
+- [x] Add the ingress gateway and the certificate.
 
 *Done when* users reach `sample-app` through the gateway, and a pod outside the mesh cannot reach it.
 
@@ -152,11 +156,13 @@ Each phase works by itself. Each goes to dev, then staging, then prod, and is ch
 
 ### 3. Canary
 
-- [ ] Add Prometheus, and the analysis that counts errors.
-- [ ] Change the chart from blue-green to canary, and let Argo CD ignore the weights.
-- [ ] Let a rollback skip the steps.
-- [ ] Extend `test-releases.sh`: a version that passes its tests but answers users with errors must be taken back.
-- [ ] Give `prove` more time.
+Done: poc-myci/clusters#10 and #46. A release of `sample-app` to dev went through the steps while 1233 requests came in, and none failed.
+
+- [x] Add Prometheus, and the analysis that counts errors.
+- [x] Change the chart from blue-green to canary, and let Argo CD ignore the weights.
+- [x] Let a rollback skip the steps.
+- [x] Extend `test-releases.sh`: a version that passes its tests but answers users with errors must be taken back.
+- [x] Give `prove` more time.
 
 *Done when* such a version reaches some users in staging, is taken back by itself, and the release fails. A rollback in prod takes no longer than today.
 
@@ -164,20 +170,20 @@ Each phase works by itself. Each goes to dev, then staging, then prod, and is ch
 
 ### 4. Who may call
 
-- [ ] First prove, in a temporary cluster, that the image policy checks the ReplicaSet with a real signature.
-- [ ] Add version 3 of the release record, with `access`, to the chart. It goes to every environment before `delivery` writes it.
-- [ ] Add `access` to the schema of `delivery.yaml`, to the plan that a pull request shows, to what the approver sees, and to the promotion.
-- [ ] Add the checks in the cluster. Until an app has a release with `access`, keep it open as today.
+- [x] First prove, in a temporary cluster, that the image policy checks the ReplicaSet with a real signature.
+- [x] Add version 3 of the release record, with `access`, to the chart. It goes to every environment before `delivery` writes it: poc-myci/clusters#12.
+- [x] Add `access` to the schema of `delivery.yaml`, to the plan that a pull request shows, to what the approver sees, and to the promotion: #47.
+- [x] Add the checks in the cluster. Until an app has a release with `access`, keep it open as today.
 - [ ] Move `stable`, add `access` to each app, and release each one.
-- [ ] Close the default: no policy, no access.
+- [ ] Close the default: no policy, no access. poc-myci/clusters#16 waits for this.
 
 *Done when* every app runs with its signed list, and the cluster refuses a list that nobody signed.
 
 ### 5. Show it
 
 - [ ] `second-app` calls `sample-app`, and shows the answer. It serves only a static page today, so it needs a little code.
-- [ ] `hostile-app` calls `sample-app` by its Service, by the address of its pod, and through the preview. All three must fail.
-- [ ] Add a live test that sends traffic while a bad version is released.
+- [ ] `hostile-app` calls `sample-app` by its Service, by the address of its pod, and through the preview. All three must fail. `live/callers.sh` tries this from the pod of `hostile-app`.
+- [ ] Add a live test that sends traffic while a bad version is released. `live/releases.sh` does it in dev.
 - [ ] Update the READMEs, `requirements.md` and `AGENTS.md`.
 
 *Done when* `live/run.sh` passes, and the demo shows a canary that is taken back.
@@ -200,7 +206,7 @@ In temporary k3d clusters, with the k3s version and the Argo Rollouts version th
 | A list of callers that differs from the one in the ReplicaSet | Refused |
 | Health checks by Kubernetes with all of this | Work |
 
-**Not tried yet:** the ReplicaSet with a real signature, Argo CD together with the canary steps, the query to Prometheus, the rollback without steps, HTTPS at the gateway, and kind.
+Later also tried: the ReplicaSet with a real signature, Argo CD together with the canary steps, the query to Prometheus, a rollback without steps, HTTPS at the gateway, kind, and tests that take longer than the deadline for progress of a rollout. That deadline does not count while an analysis runs.
 
 ## Risks
 

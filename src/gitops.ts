@@ -4,7 +4,7 @@ import type { Promotion } from './promotion.ts';
 
 export const GITOPS_REPO = 'poc-myci/gitops';
 /** The form of a record. The chart in the repo clusters refuses one that it does not know. */
-const VERSION = 2;
+const VERSION = 3;
 
 export const pathOf = (app: string, environment: string): string => `releases/${environment}/${app}.yaml`;
 

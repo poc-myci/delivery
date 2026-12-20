@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Takes sample-app through a release, a release that fails its tests, a rollback, and a release that the hold refuses.
+# Takes sample-app through a release, one that fails only for users, one that fails its tests, a rollback, and a release that the hold refuses.
 # It ends with a good release in every environment. Run it alone or with run.sh.
 set -euo pipefail
 . "$(dirname "$0")/sample-app.sh"
@@ -13,7 +13,17 @@ approve "$RUN"
 expect $A "$RUN" success "a good release reaches prod"
 for environment in dev staging prod; do users $environment "$good" "users in $environment are on it"; done
 
-change $A "Live test: a release that fails its tests" 'sed -i "s/Hello, Test/Goodbye, Test/" delivery.yaml; ! git diff --quiet'
+# Its tests ask for a name, and these users do not. So only the canary can notice.
+change $A "Live test: a release that fails only for users" 'sed -i "/pathname === .\/.)/i\  if (pathname === \"/\" \&\& !searchParams.get(\"name\")) return res.writeHead(500).end();" src/app.js; ! git diff --quiet'
+run_of $A delivery.yml "$COMMIT"
+start_users dev
+expect $A "$RUN" failure "a release that fails only for users stops in dev" "release / prove-dev"
+stop_users
+users dev "$good" "dev is back on the good release"
+[ "$bad_answers" -gt 0 ] && [ "$good_answers" -gt "$bad_answers" ] || fail "users got $bad_answers errors and $good_answers good answers, so the canary proves nothing"
+ok "$bad_answers of $((bad_answers + good_answers)) users saw it"
+
+change $A "Live test: a release that fails its tests" 'sed -i "/writeHead(500)/d" src/app.js; sed -i "s/Hello, Test/Goodbye, Test/" delivery.yaml; ! git diff --quiet'
 run_of $A delivery.yml "$COMMIT"
 expect $A "$RUN" failure "a release that fails its tests stops in dev" "release / prove-dev"
 users dev "$good" "dev is back on the good release"

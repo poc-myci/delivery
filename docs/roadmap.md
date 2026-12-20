@@ -90,11 +90,11 @@ A rollback does not undo changes to infrastructure.
 
 ## 6. Service mesh
 
-[`service-mesh.md`](service-mesh.md) has the decisions and the plan. Nothing is built yet.
+[`service-mesh.md`](service-mesh.md) has the decisions and the plan.
 
-- [ ] Install Istio in ambient mode, without any app in it.
-- [ ] Give each app an identity, and users one gateway.
-- [ ] Release through a canary that Prometheus judges.
+- [x] Install Istio in ambient mode, without any app in it.
+- [x] Give each app an identity, and users one gateway.
+- [x] Release through a canary that Prometheus judges.
 - [ ] Let `delivery.yaml` say who may call an app, and let the cluster check that this was signed.
 - [ ] Show it with `second-app`, `hostile-app` and a live test.
 

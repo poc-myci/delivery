@@ -48,10 +48,11 @@ live/run.sh
 
 It takes about an hour and a half. It uses the real repos and the local clusters of all three environments, which have to run:
 
-- **`live/releases.sh`** releases `sample-app`, sends a release that fails its tests, rolls prod back, and checks that the hold stops the next release until an approver names the fix.
+- **`live/releases.sh`** releases `sample-app`, sends a release that fails only for users and one that fails its tests, rolls prod back, and checks that the hold stops the next release until an approver names the fix.
 - **`live/hotfix.sh`** takes a hotfix to prod while `main` holds other work, and merges it back.
 - **`live/branches.sh`** releases a branch that nobody merged to staging, and expects prod to refuse it.
 - **`live/stale.sh`** lets two releases wait for prod, and expects GitHub to cancel the older one.
+- **`live/callers.sh`** checks that `second-app` reaches `sample-app`, and that `hostile-app` does not, in any of three ways.
 - **`live/attacks.sh`** starts every attack of `hostile-app`, and expects each to be refused.
 
 Prod waits for an approver several times. Set `APPROVER_TOKEN_FILE` to the file with a token of that person to do this without them.
@@ -71,6 +72,9 @@ smoke: { port: 8080, path: /health }
 postDeploy: # optional. Runs in the cluster from the app's own image, before users reach a new version
   run: node smoke/orders.js # APP_URL is the address of the new version. The image needs sh and timeout
   timeoutMinutes: 5 # optional
+access: # optional. Without it, nobody reaches the app but its own tests
+  public: true # users reach it, at https://APP.ENVIRONMENT.localhost
+  callers: [second-app] # other apps that may call it, by their names in apps/apps.yaml
 runtime: # optional
   replicas: { prod: 3 } # 1 in an environment without a number
   resources: { cpu: 100m, memory: 128Mi }
@@ -82,6 +86,10 @@ runtime: # optional
 Everything here is public, so `env` must hold no secrets. The limits are in `policy/policy.yaml`. The smoke test gets the variables for all environments, and the tests after a deploy get only `APP_URL`.
 
 The platform signs the settings with each promotion, so the approval for prod covers them. The cluster refuses a pod with other variables, or tests with another command.
+
+The same holds for `access`. It counts in every environment, and an app only reaches others in its own environment, at `http://APP.APP-ENVIRONMENT:PORT`.
+
+A new version gets a part of the traffic first, after its tests: 25% and 50% for half a minute each in dev and staging, 10% and 50% for four minutes each in prod. When more than 5% of its answers are errors (5xx), all traffic goes back to the old version and the release fails. With no traffic at all, it passes. A rollback skips this.
 
 While a release waits for an approver of prod, a newer one of the same branch can arrive there. It contains the older one, so GitHub cancels the older one.
 

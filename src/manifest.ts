@@ -33,6 +33,12 @@ const Runtime = z.strictObject({
   env: z.strictObject({ all: Variables.optional(), ...perEnvironment(Variables) }).optional(),
 });
 
+/** Who may call the app, in every environment. Without it, only its own tests may. */
+const Access = z.strictObject({
+  public: z.boolean().optional(),
+  callers: z.array(Name).max(50).optional(),
+});
+
 /**
  * What an app team may write in delivery.yaml. The objects are strict: something that the
  * platform does not support, or decides itself, is an error. Ignoring it would mislead.
@@ -41,6 +47,7 @@ const Manifest = z.strictObject({
   checks: z.array(Check).min(1),
   smoke: Smoke,
   postDeploy: PostDeploy.optional(),
+  access: Access.optional(),
   runtime: Runtime.optional(),
 });
 
