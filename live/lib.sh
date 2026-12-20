@@ -41,8 +41,7 @@ merge() {
     [ "$(check "$repo" "$head")" != failure ] || fail "the check of '$title' failed"
     sleep 5
   done
-  # GitHub would write the main address of the account into a public repo, unless the account hides it.
-  retry gh pr merge "$pull" --merge --match-head-commit "$head" --author-email "$(retry gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"')" >/dev/null
+  retry gh pr merge "$pull" --merge --match-head-commit "$head" >/dev/null
   COMMIT=$(retry gh pr view "$pull" --json mergeCommit --jq .mergeCommit.oid)
 }
 check() { gh api "repos/$ORG/$1/commits/$2/check-runs" --jq '[.check_runs[] | select(.name == "verify / passed") | .conclusion][0] // "waiting"' || true; }
