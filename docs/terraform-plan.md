@@ -93,6 +93,8 @@ Leave `sha_pinning_required` off. It also applies to reusable workflows, so it w
 
 ### 4. Run it from GitHub Actions
 
+Not needed for the proof of concept, where a person goes on applying by hand. See [`if-this-were-real.md`](if-this-were-real.md).
+
 - [x] Move the state to S3.
 - [ ] Let `apply.yml` reach it through OIDC.
 - [ ] Create a second GitHub App, `poc-myci-config`, with only the permissions that the plan needs. Keep its key in AWS KMS, like that of `poc-myci-promoter`, with a role that trusts only `apply.yml` on `main` of `github-config`. The provider reads the token from `GITHUB_TOKEN`.

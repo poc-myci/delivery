@@ -71,7 +71,7 @@ A Helm chart in `clusters` turns the record into a Rollout, its two Services, it
 
 - Write access to `gitops` no longer allows any field of a pod. Only the fields of the record count, and the chart refuses others.
 - `delivery` does not need to know about Rollouts, probes or sync waves.
-- Signing the settings ([roadmap](roadmap.md), step 3) becomes simpler, because the record is the thing to sign.
+- Signing the settings ([roadmap](roadmap.md), step 2) becomes simpler, because the record is the thing to sign.
 
 **What it does not give:** the test command still comes from `gitops` without a signature. The cluster policy also stays. It is the check that does not depend on the chart.
 
