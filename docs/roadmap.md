@@ -16,10 +16,10 @@ The numbers are names, and do not change. Work goes from top to bottom.
 | 2. Deploy with Argo CD | A promotion starts a pod | - | - | Live |
 | 3. Prove each environment | Staging needs a good dev, and prod needs a good staging | R4 | 2 | Live |
 | 10. Close the gaps around a promotion | Write access to `gitops` gives little control over what runs | - | An organization setting | **Next**, partly live |
-| 11. Replace the trust policies | One rule lets `release.yml` promote, for any app and branch | - | 10, a cloud account | Designed |
+| 11. Replace the trust policies | One rule lets `release.yml` promote, for any app and branch | - | 10, a cloud account | Works. The old trust policies are still to be removed |
 | 4. Open dev and staging to branches | Any branch deploys there. Prod takes only `main` and `release/*` | R1 | 3, 11 | In review, `delivery` #12 |
 | 12. Release with Argo Rollouts | Tests pass before users reach a new version | R4 | 10 | In review |
-| 7. Roll back | One request, without write access to `gitops` | R4.5 | 12 | Not started |
+| 7. Roll back | One request, without write access to `gitops` | R4.5 | 12 | Works in prod. The check in `gitops` is left |
 | 8. Hotfix | A fix reaches prod through staging, without the rest of `main` | R4.4 | 1, 3, 4 | Not started |
 | 5. Run a useful app | Config and resources, covered by the approval | - | 2 | Partly built |
 | 6. Provision infrastructure | Approved Terraform modules, with outputs in the app's config | R2, R3 | 5, a cloud account | Not started |
