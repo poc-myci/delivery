@@ -108,7 +108,7 @@ runtime:
 
 - [ ] Add `runtime` to the strict schema, with limits in `policy.yaml`.
 - [x] Write a Service and a readiness probe from the port and path of `smoke`.
-- [x] Keep one file per app, with several YAML documents, so that a promotion stays one commit.
+- [x] Keep one file per app, so that a promotion stays one commit. It is a small [release record](split-clusters.md), and a chart in `clusters` makes the Kubernetes objects.
 - [ ] Sign a hash of the settings and of the `postDeploy` command with the promotion, so that the approval covers them. Find a way for the cluster to check it: Argo CD cannot, and an environment variable such as `NODE_OPTIONS` can run code in a good image.
 - [ ] Leave secrets out until an app needs one. They never come from Terraform outputs. Name them in `delivery.yaml`, and keep the values in a secret store.
 

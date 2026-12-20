@@ -8,7 +8,7 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 | --- | --- |
 | `delivery` | The platform: app registry, policy, planner, actions and workflows |
 | [`clusters`](https://github.com/poc-myci/clusters) | What a cluster admits, and how it runs apps. It checks the signatures that this repo makes |
-| [`gitops`](https://github.com/poc-myci/gitops) | What should run in each environment. The cluster reads it |
+| [`gitops`](https://github.com/poc-myci/gitops) | Which release runs in each environment, as small records. The chart in `clusters` turns them into Kubernetes objects |
 | [`github-config`](https://github.com/poc-myci/github-config) | The rules, environments and platform repos on GitHub, in Terraform |
 | [`sample-app`](https://github.com/poc-myci/sample-app) | An ordinary app |
 | [`hostile-app`](https://github.com/poc-myci/hostile-app) | An app that tries to get around the platform. Every attempt should fail |

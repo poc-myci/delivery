@@ -1,6 +1,6 @@
 # Plan: move the cluster side out of `delivery`
 
-**Status (19 December 2026):** part 1 is done, and all three apps have been released since. The cluster side is in [`clusters`](https://github.com/poc-myci/clusters). Part 2 changes the design, and needs its own yes.
+**Status (20 December 2026):** part 1 is done. Part 2 is approved and in progress: its [steps](#steps) say how far it is. The cluster side is in [`clusters`](https://github.com/poc-myci/clusters).
 
 ## Why
 
@@ -24,7 +24,7 @@ The registry stays in `delivery`, because the approval check needs it. The workf
 
 1. Done: #17 puts the last good release back after a failure. A release of `sample-app` that failed on purpose proved it in dev. This belongs to step 12 of the [roadmap](roadmap.md).
 2. Done: part 1.
-3. Let some releases go through. Then decide about part 2.
+3. Done: three apps were released from the new setup, and part 2 was approved.
 4. Part 2, before rollback, hotfix and app settings (steps 7, 8 and 5). All three build on what `gitops` contains.
 
 KMS (step 11) is not affected, and can happen at any time. #12 changes one rule in `cluster/policy.yaml`, but it waits for KMS. So part 1 does not wait for it: that change is a pull request of its own, poc-myci/clusters#2. It must not reach prod before #12 is on `stable`.
@@ -43,16 +43,16 @@ Nothing changes in how a release works.
 
 *Done when* `delivery` has no cluster files, the local clusters are set up from `clusters`, and `sample-app` releases to prod as before.
 
-**The cost until part 2:** `src/gitops.ts` in `delivery` still writes Kubernetes YAML. A change such as a new probe needs a pull request in both repos, first in `clusters` and then in `delivery`. #16 was such a change.
+**The cost until part 2:** `src/gitops.ts` in `delivery` still wrote Kubernetes YAML, so a change such as a new probe needed a pull request in both repos. #16 was such a change.
 
 **Undo:** revert the deletion. The clusters do not know which repo their scripts came from.
 
 ## Part 2: a release record and one chart
 
-Today `delivery` writes the complete Kubernetes YAML of each app to `gitops`. Instead, it writes only what it decided:
+Before, `delivery` wrote the complete Kubernetes YAML of each app to `gitops`. Now it writes only what it decided:
 
 ```yaml
-# gitops, releases/prod/sample-app.yaml. A sketch, not a final format
+# gitops, releases/prod/sample-app.yaml
 version: 1
 app: sample-app
 environment: prod
@@ -62,7 +62,7 @@ run: https://github.com/poc-myci/sample-app/actions/runs/…
 port: 8080
 path: /health
 first: false # Argo Rollouts does not test a first version, so the chart has to
-postDeploy: { run: "…", timeoutMinutes: 2 }
+postDeploy: { run: "…", timeoutMinutes: 2 } # optional
 ```
 
 A Helm chart in `clusters` turns the record into a Rollout, its two Services, its tests and the last object that makes Argo CD wait for them. Argo CD reads the chart from `clusters` and the record from `gitops`.
@@ -83,28 +83,31 @@ A Helm chart in `clusters` turns the record into a Rollout, its two Services, it
 
 ### Steps
 
-- [ ] Agree the format of the record. Write a schema for it in `clusters`.
-- [ ] Write the chart. Show that it renders the same objects that `src/gitops.ts` writes today.
-- [ ] Add a test that runs both sides: `delivery` writes a record, the chart renders it, and a temporary cluster runs it. Include a release that fails its tests, one that takes too long and one that never gets ready. For #16 these were run by hand, and they found two mistakes.
-- [ ] Let `delivery` write the record next to today's file, in one commit.
-- [ ] Switch dev to the chart, then staging, then prod. Release `sample-app` in between.
-- [ ] Let `currentCommit`, `outcome` and `restore` use the record. Then remove the YAML from `src/gitops.ts`, and the old files from `gitops`.
+The first plan was to write both files for a while. Instead, the platform's code wrote a record for each app once, from the files that were there. No release ran between that and the switch. This needs no code that is thrown away later.
 
-*Done when* a change to a probe or a Rollout needs one pull request, in `clusters` only, and a record with an unknown field is refused.
+- [x] Agree the format of the record, with a schema: `chart/values.schema.json` in `clusters`.
+- [x] Write the chart. For all 7 releases that were running, it makes exactly the objects that `src/gitops.ts` wrote.
+- [x] Test both sides. The tests of `delivery` give its records to the chart. `test-releases.sh` in `clusters` releases records in a temporary cluster, also ones that fail their tests, take too long, never get ready or have an unknown field.
+- [x] Write a record for each app that runs (poc-myci/gitops#1).
+- [ ] Switch dev to the chart, then staging, then prod. No pod should restart.
+- [ ] Let `delivery` write records, and move `stable`.
+- [ ] Let a release fail on purpose, and check that `restore` puts the last record back. Then release `sample-app` to prod.
+- [ ] Remove the old files from `gitops`.
 
-**Watch out for `restore`.** It looks for the last good release in the history of the app's file. A new file has no history, so after the switch each app needs one good release before a failed one can be put back.
+*Done when* a change to a probe or a Rollout needs no pull request in `delivery`, and a record with an unknown field is refused.
 
-**Undo:** until the last step, an environment can switch back to the old file.
+**About `restore`:** it looks for the last good release in the history of the app's record, and a new file has no history. So each app is synced once after the switch. The cluster then reports that its first record works, and a failed release can be put back from the start.
+
+**Undo:** until `stable` moves, an environment can switch back to the old file. After that, revert in both repos.
 
 ## Decisions to make
 
 | Question | Suggestion |
 | --- | --- |
-| Do part 2 at all | Yes, but after part 1 has run for some releases |
 | Who reviews `clusters` | Somebody other than the reviewers of `delivery`. With two people in the organization, the split only prepares for this |
 | How clusters get their own changes | Scripts at first. Later, Argo CD can apply most of them, but not the policy that limits Argo CD itself |
-| How the chart knows that a release is the first | `delivery` says it in the record, as `first`. It works this out today, from whether the app has a Rollout already |
-| How to prove a new chart version | Release `sample-app` with it in each environment before the next one. Nothing enforces this yet |
+| How the chart knows that a release is the first | Decided: `delivery` says it in the record, as `first`. It is true when the app has no record yet |
+| How to prove a new chart version, which `chart-versions` pins for each environment | Release `sample-app` with it in each environment before the next one. Nothing enforces this yet |
 
 ## Not part of this
 

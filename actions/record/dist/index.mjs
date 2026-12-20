@@ -7236,7 +7236,7 @@ var require_public_api = __commonJS({
       const lineCounter$1 = options.lineCounter || prettyErrors && new lineCounter.LineCounter() || null;
       return { lineCounter: lineCounter$1, prettyErrors };
     }
-    function parseAllDocuments2(source, options = {}) {
+    function parseAllDocuments(source, options = {}) {
       const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options);
       const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
       const composer$1 = new composer.Composer(options);
@@ -7311,7 +7311,7 @@ var require_public_api = __commonJS({
       return new Document.Document(value, _replacer, options).toString(options);
     }
     exports.parse = parse5;
-    exports.parseAllDocuments = parseAllDocuments2;
+    exports.parseAllDocuments = parseAllDocuments;
     exports.parseDocument = parseDocument;
     exports.stringify = stringify2;
   }
@@ -27183,96 +27183,22 @@ function github(token, api, request = fetch) {
 // src/gitops.ts
 var import_yaml2 = __toESM(require_dist(), 1);
 var GITOPS_REPO = "poc-myci/gitops";
-var COMMIT = "delivery/commit";
-var wave = (number4) => ({ "argocd.argoproj.io/sync-wave": String(number4) });
-var pathOf = (app, environment) => `environments/${environment}/${app}.yaml`;
+var VERSION = 1;
+var pathOf = (app, environment) => `releases/${environment}/${app}.yaml`;
 var read = (api, app, environment) => api.find(`/repos/${GITOPS_REPO}/contents/${pathOf(app, environment)}`);
 var textOf = (file2) => Buffer.from(file2.content, "base64").toString();
-var parse4 = (file2) => (0, import_yaml2.parseAllDocuments)(textOf(file2)).map((document) => document.toJS());
-function manifest({ app, environment, image, digest, deploy, commit, run }, first) {
-  const namespace = `${app}-${environment}`;
-  const labels = { app };
-  const preview = `${app}-preview`;
-  const container = { name: "app", image: `${image}@${digest}`, securityContext: { runAsNonRoot: true, allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } } };
-  const service = (name) => ({ apiVersion: "v1", kind: "Service", metadata: { name, namespace, labels }, spec: { selector: labels, ports: [{ port: deploy.port }] } });
-  const { postDeploy } = deploy;
-  const documents = [
-    service(app),
-    service(preview),
-    {
-      apiVersion: "argoproj.io/v1alpha1",
-      kind: "Rollout",
-      metadata: { name: app, namespace, labels, annotations: { [COMMIT]: commit, "delivery/run": run, ...wave(1) } },
-      spec: {
-        progressDeadlineSeconds: 300,
-        // then the deploy has failed
-        selector: { matchLabels: labels },
-        strategy: {
-          blueGreen: {
-            activeService: app,
-            previewService: preview,
-            ...postDeploy && {
-              prePromotionAnalysis: {
-                templates: [{ templateName: "post-deploy", clusterScope: true }],
-                args: [
-                  { name: "image", value: container.image },
-                  { name: "script", value: postDeploy.run },
-                  { name: "url", value: `http://${preview}:${deploy.port}` },
-                  { name: "seconds", value: String(postDeploy.timeoutMinutes * 60) }
-                ]
-              }
-            }
-          }
-        },
-        template: {
-          // The commit gives each release new pods. Without them, a release with the same image would not be tested.
-          metadata: { labels, annotations: { [COMMIT]: commit } },
-          spec: {
-            automountServiceAccountToken: false,
-            // Without it, Argo CD would call an app healthy that runs but does not answer.
-            containers: [{ ...container, readinessProbe: { httpGet: { port: deploy.port, path: deploy.path } } }]
-          }
-        }
-      }
-    },
-    // Argo CD waits for the health of a wave only when another one follows. Without this last object,
-    // it would report a success before the new version was tested.
-    { apiVersion: "v1", kind: "ConfigMap", metadata: { name: `${app}-released`, namespace, labels, annotations: wave(2) }, data: { commit } }
-  ];
-  if (postDeploy && first) {
-    documents.push({
-      apiVersion: "batch/v1",
-      kind: "Job",
-      metadata: {
-        name: `${app}-post-deploy`,
-        namespace,
-        // Argo CD runs it once the app is healthy, and the deploy fails when it fails.
-        annotations: { "argocd.argoproj.io/hook": "PostSync", "argocd.argoproj.io/hook-delete-policy": "BeforeHookCreation" }
-      },
-      spec: {
-        backoffLimit: 0,
-        template: {
-          // Its own labels, so that the Service sends it no traffic.
-          metadata: { labels: { "delivery/post-deploy": app } },
-          spec: {
-            automountServiceAccountToken: false,
-            restartPolicy: "Never",
-            activeDeadlineSeconds: postDeploy.timeoutMinutes * 60,
-            containers: [{ ...container, command: ["sh", "-c", postDeploy.run], env: [{ name: "APP_URL", value: `http://${app}:${deploy.port}` }] }]
-          }
-        }
-      }
-    });
-  }
+function recordOf({ app, environment, image, digest, deploy, commit, run }, first) {
+  const { port, path, postDeploy } = deploy;
+  const record3 = { version: VERSION, app, environment, image: `${image}@${digest}`, commit, run, port, path, first, ...postDeploy && { postDeploy } };
   return `# Written by the delivery platform. To roll back, revert a commit.
-${documents.map((document) => (0, import_yaml2.stringify)(document, { aliasDuplicateObjects: false })).join("---\n")}`;
+${(0, import_yaml2.stringify)(record3, { version: "1.1", lineWidth: 0 })}`;
 }
 async function record2(api, promotion) {
   const { app, environment, digest, approvers, run } = promotion;
   const file2 = await read(api, app, environment);
-  const content = manifest(promotion, !file2 || !parse4(file2).some((document) => document?.kind === "Rollout"));
+  const content = recordOf(promotion, !file2);
   const path = pathOf(app, environment);
-  if (file2 && [content, manifest(promotion, true)].includes(textOf(file2))) {
+  if (file2 && [content, recordOf(promotion, true)].includes(textOf(file2))) {
     const [latest] = await api.get(`/repos/${GITOPS_REPO}/commits?path=${path}&per_page=1`);
     if (!latest) throw new Error(`${path} has no history`);
     return { changed: false, commit: latest.sha };
