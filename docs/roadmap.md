@@ -157,6 +157,7 @@ The first idea was an issue form in `gitops`. A workflow there cannot write to i
 - [ ] Require a check in `gitops` pull requests: a record must equal one that the platform wrote before. Nobody needs such a pull request for a rollback any more.
 - [x] Work with the rollback of step 12: Rollouts goes back by itself when a new version fails its tests. This step covers a version that users already reach.
 - [x] Retry a write to `gitops` after a conflict. Two apps that promote at the same moment can collide.
+- [ ] By hand: add the event `workflow_dispatch` to each trust policy of `poc-myci-promoter`. They accept only `push`, so a rollback gets no token yet.
 - [ ] Try it in prod with `sample-app`, and check that the next release is refused until an approver allows it.
 
 *Done when* a rollback of prod takes less than five minutes from the request to a healthy pod, and the next merge does not undo it.
