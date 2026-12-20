@@ -82,6 +82,8 @@ Everything here is public, so `env` must hold no secrets. The limits are in `pol
 
 The platform signs the settings with each promotion, so the approval for prod covers them. The cluster refuses a pod with other variables, or tests with another command.
 
+While a release waits for an approver of prod, a newer one of the same branch can arrive there. It contains the older one, so GitHub cancels the older one.
+
 ## Release a branch
 
 A merge to `main` is released by itself. To try any other branch, open Actions, then `delivery`, then "Run workflow", and choose the branch. Or:

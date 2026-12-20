@@ -128,6 +128,8 @@ jobs:
     if: contains(fromJSON(needs.verify.outputs.environments), 'prod')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    # A newer release of the same branch contains this one, so nobody should approve it any more. GitHub then cancels it.
+    concurrency: { group: "approve-prod-${{ github.repository_id }}-${{ github.ref }}", cancel-in-progress: true }
     environment: prod # waits for a reviewer. The app team can change its settings, so handoff-prod checks who approved
     steps:
       - run: echo "Reviewed"
