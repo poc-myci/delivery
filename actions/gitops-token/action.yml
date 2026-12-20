@@ -1,0 +1,10 @@
+name: gitops-token
+description: Gets a token that can write to the GitOps repo, in the name of the GitHub App poc-myci-promoter. Revoke it when the job ends
+outputs:
+  token: { description: "The token, valid for an hour at most", value: "${{ steps.token.outputs.token }}" }
+runs:
+  using: composite
+  steps:
+    - id: token
+      shell: bash
+      run: $GITHUB_ACTION_PATH/token.sh

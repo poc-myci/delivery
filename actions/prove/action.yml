@@ -21,12 +21,7 @@ runs:
     # The job still fails, so the next environment stays closed.
     - id: gitops
       if: failure() && steps.outcome.outputs.failed == 'true'
-      uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-      with:
-        client-id: Iv23limvoMuyMQyl3F0l
-        owner: poc-myci
-        repositories: gitops
-        permission-contents: write
+      uses: $/actions/gitops-token
     - if: failure() && steps.outcome.outputs.failed == 'true'
       uses: $/actions/restore
       with:
@@ -34,6 +29,10 @@ runs:
         commit: ${{ inputs.commit }}
         token: ${{ github.token }}
         gitops-token: ${{ steps.gitops.outputs.token }}
+    - if: always() && steps.gitops.outputs.token
+      shell: bash
+      env: { TOKEN: "${{ steps.gitops.outputs.token }}" }
+      run: 'curl -sS --fail --retry 3 -X DELETE -H "Authorization: Bearer $TOKEN" "$GITHUB_API_URL/installation/token"' # it is not needed any more
     - shell: bash
       env: { TOKEN: "${{ github.token }}" }
       run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
