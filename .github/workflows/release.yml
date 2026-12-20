@@ -9,7 +9,7 @@ permissions: {}
 
 jobs:
   verify:
-    if: "!github.event.inputs.action && !github.event.created" # a rollback needs no new build, and a new release branch has nothing to release yet
+    if: "(!github.event.inputs.action || github.event.inputs.action == 'release this branch') && !github.event.created" # a rollback needs no new build, and a new release branch has nothing to release yet
     uses: $/.github/workflows/verify.yml
     permissions: { contents: read }
 
@@ -81,7 +81,7 @@ jobs:
 
   handoff-staging:
     needs: [verify, prove-dev]
-    if: contains(fromJSON(needs.verify.outputs.environments), 'staging')
+    if: contains(fromJSON(needs.verify.outputs.environments), 'staging') && github.event.inputs.environment != 'dev'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency: { group: "handoff-staging-${{ github.repository_id }}" }
@@ -115,7 +115,7 @@ jobs:
   # somebody approves it. handoff-prod checks this again.
   hold-prod:
     needs: [verify, prove-staging]
-    if: contains(fromJSON(needs.verify.outputs.environments), 'prod')
+    if: contains(fromJSON(needs.verify.outputs.environments), 'prod') && !github.event.inputs.action # by hand, a branch stops before prod
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: { contents: read }
@@ -166,7 +166,7 @@ jobs:
   # An approver started the workflow by hand, to put an earlier release back or to allow releases again. Every
   # value comes from GitHub's own event, so the app team's workflow cannot change what the approver chose.
   rollback:
-    if: github.event.inputs.action
+    if: github.event.inputs.action && github.event.inputs.action != 'release this branch'
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     concurrency: { group: "handoff-${{ github.event.inputs.environment }}-${{ github.repository_id }}" } # not while a release is written

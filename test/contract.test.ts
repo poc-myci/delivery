@@ -17,6 +17,8 @@ const promotion = {
   digest: `sha256:${'d'.repeat(64)}`,
   deploy: { port: 8080, path: '/', replicas: 2, resources: { cpu: '100m', memory: '128Mi' }, env: { A: 'yes', B: 'a "b" <c> {{ .Values.app }}' } },
   commit: 'c'.repeat(40),
+  branch: 'feature/"a" #b',
+  startedBy: 'ana',
   authors: [],
   approvers: [],
   run: 'https://github.com/poc-myci/a/actions/runs/1',
@@ -49,6 +51,6 @@ describe.skipIf(!CLUSTERS)('the chart accepts a record', () => {
 
   it.each(['0'.repeat(40), `1e${'2'.repeat(38)}`, '1'.repeat(40)])('of the commit %s', (commit) => {
     const rollout = render(recordOf({ ...promotion, commit }, false, envelope)).find(({ kind }) => kind === 'Rollout');
-    expect(rollout.metadata.annotations['delivery/commit']).toBe(commit);
+    expect(rollout.metadata.annotations).toMatchObject({ 'delivery/commit': commit, 'delivery/branch': promotion.branch, 'delivery/started-by': 'ana' });
   });
 });

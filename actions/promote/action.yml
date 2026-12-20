@@ -12,7 +12,7 @@ runs:
   using: composite
   steps:
     - uses: $/actions/guard
-      with: { environments: "${{ inputs.environments }}" }
+      with: { environments: "${{ inputs.environments }}", environment: "${{ inputs.environment }}" }
     - id: handoff
       uses: $/actions/handoff
       with:

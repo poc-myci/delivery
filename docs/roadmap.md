@@ -31,33 +31,32 @@ A hotfix goes through dev too. R4.4 allows it to skip dev, but that saves only a
 ## 2. App settings
 
 ```yaml
-# delivery.yaml, proposed
+# delivery.yaml
 runtime:
-  replicas: { dev: 1, prod: 3 }
+  replicas: { prod: 3 }
   resources: { cpu: 100m, memory: 128Mi }
   env:
     all: { LOG_LEVEL: info }
     prod: { LOG_LEVEL: warn }
 ```
 
-- [ ] First: let the cluster compare a pod with the signed promotion. The image policy has an option, `includeSpec`, that shows it the pod. If that is not enough, find another way, because what a signature covers is part of the design. An environment variable such as `NODE_OPTIONS` can run code in a good image, so settings need a signature.
-- [ ] Sign the settings and the `postDeploy` command with the promotion, so that the approval covers them. The cluster cannot check today that the platform wrote that command.
-- [ ] Add `runtime` to the strict schema, with limits in `policy.yaml`, to the release record and to the chart. The chart goes first.
-- [ ] Leave secrets out until an app needs one. Name them in `delivery.yaml`, and keep the values in a secret store.
+- [x] Let the cluster compare a pod with the signed promotion. The image policy cannot see both, so the pod carries the signed promotion, and the policy compares its hash with the one that the cluster verified.
+- [x] Sign the settings and the `postDeploy` command with the promotion, so that the approval covers them.
+- [x] Add `runtime` to the strict schema, with limits in `policy.yaml`, to the release record and to the chart.
+- [ ] Roll it out: the clusters first, then `stable`, then `sample-app`.
+- [ ] After that, refuse pods without a signed promotion. Releases from before do not have one, and cannot be rolled back to any more.
+- Secrets wait until an app needs one. Then name them in `delivery.yaml`, and keep the values in a secret store.
 
 *Done when* `sample-app` runs with a setting that differs between dev and prod, and the cluster refuses a setting that nobody signed.
 
 ## 3. Any branch in dev and staging
 
-#12 has a first version. It is older than the release records and the rollback, so it needs rework.
+- [x] Let a person start a release from any branch, for dev or staging. A merge to `main` still starts one by itself.
+- [x] Let prod take only what a push to `main` or to a `release/` branch released. GitHub signs the branch and the event of a run, so the prod cluster checks this itself. Asking GitHub about the ancestry of a commit is not needed, and the cluster could not have checked the answer.
+- [x] Show in dev and staging which branch runs and who started it, because branches share them.
+- [ ] Pass `live/branches.sh`.
 
-- [ ] Let a person start a release from any branch, for dev or staging. A merge to `main` still starts one by itself.
-- [ ] Before prod, ask GitHub whether the commit is in the ancestry of `main` or of a `release/*` branch. Refuse it otherwise, and sign the answer with the promotion.
-- [ ] Let the prod cluster trust that signed answer. A cluster cannot check ancestry itself.
-- [ ] Show in dev and staging which branch runs and who started it, because branches share them.
-- [ ] Change `attack-wrong-start` in `hostile-app`: an unreviewed branch may now reach staging, but must be refused for prod.
-
-This loosens two rules. Dev and staging would run code that nobody reviewed, and would no longer check who wrote it.
+This loosens two rules. Dev and staging run code that nobody reviewed, and no longer check who wrote it.
 
 *Done when* an unmerged branch runs in staging and is refused for prod.
 

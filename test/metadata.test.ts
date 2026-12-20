@@ -23,14 +23,15 @@ it('a release proves each environment before the next one', () => {
   expect(jobs['handoff-staging'].needs).toContain('prove-dev');
   expect(jobs['approve-prod'].needs).toEqual(expect.arrayContaining(['prove-staging', 'hold-prod']));
   expect(jobs['handoff-prod'].needs).toContain('approve-prod');
+  expect(jobs['hold-prod'].if).toContain('!github.event.inputs.action'); // requirement R1.3: by hand, a branch stops before prod
   for (const name of ['handoff-staging', 'approve-prod', 'handoff-prod']) expect(jobs[name].if ?? '').not.toMatch(/always|failure|cancelled/);
 });
 
 // Requirement R4.5: a rollback returns to a release whose success was signed, and builds nothing.
 it('a rollback checks the signature before it can write', () => {
   const { rollback, verify } = parse(readFileSync('.github/workflows/release.yml', 'utf8')).jobs;
-  expect(verify.if).toBe('!github.event.inputs.action && !github.event.created');
-  expect(rollback.if).toBe('github.event.inputs.action');
+  expect(verify.if).toBe("(!github.event.inputs.action || github.event.inputs.action == 'release this branch') && !github.event.created");
+  expect(rollback.if).toBe("github.event.inputs.action && github.event.inputs.action != 'release this branch'");
   const step = (text: string) => rollback.steps.findIndex((one: object) => JSON.stringify(one).includes(text));
   expect(step('gh attestation verify')).toBeGreaterThan(step('$/actions/rollback'));
   expect(step('$/actions/gitops-token')).toBeGreaterThan(step('gh attestation verify'));

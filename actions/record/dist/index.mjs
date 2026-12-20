@@ -27210,8 +27210,8 @@ var VERSION = 2;
 var pathOf = (app, environment) => `releases/${environment}/${app}.yaml`;
 var read = (api, app, environment) => api.find(`/repos/${GITOPS_REPO}/contents/${pathOf(app, environment)}`);
 var textOf = (file2) => Buffer.from(file2.content, "base64").toString();
-function recordOf({ app, environment, image, digest, deploy, commit, run }, first, envelope) {
-  const record3 = { version: VERSION, app, environment, image: `${image}@${digest}`, commit, run, first, ...deploy, promotion: envelope };
+function recordOf({ app, environment, image, digest, deploy, commit, branch, startedBy, run }, first, envelope) {
+  const record3 = { version: VERSION, app, environment, image: `${image}@${digest}`, commit, branch, startedBy, run, first, ...deploy, promotion: envelope };
   return `# Written by the delivery platform. To roll back, run the workflow "delivery" of the app by hand.
 ${(0, import_yaml2.stringify)(record3, { version: "1.1", lineWidth: 0 })}`;
 }
@@ -27224,7 +27224,7 @@ var meaning = (text) => {
   return JSON.stringify(rest);
 };
 async function record2(api, promotion, envelope) {
-  const { app, environment, digest, approvers, run } = promotion;
+  const { app, environment, digest, approvers, branch, startedBy, run } = promotion;
   const file2 = await read(api, app, environment);
   const content = recordOf(promotion, !file2, envelope);
   const path = pathOf(app, environment);
@@ -27237,6 +27237,7 @@ async function record2(api, promotion, envelope) {
     message: `Release ${app} to ${environment}
 
 Digest: ${digest}
+Branch: ${branch}, started by ${startedBy}
 Approved by: ${approvers.join(", ") || "nobody, not needed"}
 Run: ${run}`,
     content: Buffer.from(content).toString("base64"),

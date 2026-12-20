@@ -20,6 +20,8 @@ await runAction('Promotion', async () => {
     digest: input('digest'),
     deploy: JSON.parse(input('deploy')) as Deploy,
     commit: env('GITHUB_SHA'),
+    branch: env('GITHUB_REF_NAME'),
+    startedBy: env('GITHUB_TRIGGERING_ACTOR'),
     runId: env('GITHUB_RUN_ID'),
     runUrl: `${env('GITHUB_SERVER_URL')}/${env('GITHUB_REPOSITORY')}/actions/runs/${env('GITHUB_RUN_ID')}`,
     current: await currentRelease(api, app.app, environment),

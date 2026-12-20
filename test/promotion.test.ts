@@ -14,6 +14,8 @@ const request: Request = {
   digest: `sha256:${'d'.repeat(64)}`,
   deploy: { port: 8080, path: '/health', runtime: { env: { all: { A: 'a' }, prod: { A: 'p' }, dev: { A: 'd' } } } },
   commit: sha('2'),
+  branch: 'main',
+  startedBy: 'cat',
   runId: '7',
   runUrl: 'https://run',
   current: { commit: sha('1'), run: 'https://github.com/org/a/actions/runs/5' },
@@ -78,17 +80,30 @@ describe('a promotion', () => {
 
   const compared = (status: string) => history({ [`/repos/org/a/compare/${sha('1')}...${sha('2')}`]: { status, total_commits: 1, commits: [commit(sha('2'), 'cat')] } });
 
-  it.each(['dev', 'staging', 'prod'])('to %s is refused when that already runs something newer', async (environment) => {
-    await expect(promote(compared('behind'), { ...request, environment })).rejects.toThrow('older than');
+  it('to prod is refused when that already runs something newer', async () => {
+    await expect(promote(compared('behind'), request)).rejects.toThrow('older than');
   });
 
   it('to prod is refused when it would undo a hotfix', async () => {
     await expect(promote(compared('diverged'), request)).rejects.toThrow('with a merge commit');
   });
 
-  it.each(['dev', 'staging'])('to %s replaces a release of another branch, unless that one is newer', async (environment) => {
-    expect((await promote(compared('diverged'), { ...request, environment })).authors).toEqual(['cat', 'dan', 'eve']);
-    await expect(promote(compared('diverged'), { ...request, environment, runId: '4' })).rejects.toThrow('older than');
+  describe.each(['dev', 'staging'])('to %s', (environment) => {
+    const ask = (fields: object, current: object = {}) => promote(fake({}).api, { ...request, environment, ...fields, current: { ...request.current!, ...current } });
+
+    it('replaces what an older run released, from any branch and without an approval', async () => {
+      expect(await ask({ branch: 'try/this' }, { branch: 'main' })).toMatchObject({ branch: 'try/this', startedBy: 'cat', authors: [], approvers: [] });
+      expect(await ask({ branch: 'try/this' }, { branch: 'try/that' })).toMatchObject({ branch: 'try/this' });
+      expect(await ask({ runId: '5' })).toMatchObject({ environment }); // the same run again
+    });
+
+    it.each([['main', 'main'], ['main', 'release/x'], ['main', undefined], ['try/this', 'main'], ['try/this', 'try/that']])('of %s is refused when a newer run released %s', async (branch, other) => {
+      await expect(ask({ branch, runId: '4' }, { branch: other })).rejects.toThrow('older than');
+    });
+
+    it.each(['main', 'release/x'])('of %s replaces another branch, even when that run is newer', async (branch) => {
+      expect(await ask({ branch, runId: '4' }, { branch: 'try/this' })).toMatchObject({ branch });
+    });
   });
 
   it('is refused when GitHub does not return all its commits', async () => {
@@ -138,19 +153,19 @@ describe('a promotion', () => {
 });
 
 describe('the GitOps repo', () => {
-  const promotion = { app: 'a', environment: 'prod', image: 'i', digest: 'sha256:d', deploy: { port: 8080, path: '/health', replicas: 1, env: { A: 'yes' } }, commit: sha('2'), authors: [], approvers: ['ana'], run: 'https://run' };
+  const promotion = { app: 'a', environment: 'prod', image: 'i', digest: 'sha256:d', deploy: { port: 8080, path: '/health', replicas: 1, env: { A: 'yes' } }, commit: sha('2'), branch: 'main', startedBy: 'cat', authors: [], approvers: ['ana'], run: 'https://run' };
   const path = '/repos/poc-myci/gitops/contents/releases/prod/a.yaml';
   const file = (content: string) => ({ content: Buffer.from(content).toString('base64'), sha: 'old' });
 
   it('remembers the commit of a release', async () => {
-    expect(await currentRelease(fake({ [path]: file(recordOf(promotion, true, 'e')) }).api, 'a', 'prod')).toEqual({ commit: sha('2'), run: 'https://run' });
+    expect(await currentRelease(fake({ [path]: file(recordOf(promotion, true, 'e')) }).api, 'a', 'prod')).toEqual({ commit: sha('2'), run: 'https://run', branch: 'main' });
     expect(await currentRelease(fake({}).api, 'a', 'prod')).toBeUndefined();
     for (const bad of ['', '{}', 'commit: 2']) await expect(currentRelease(fake({ [path]: file(bad) }).api, 'a', 'prod')).rejects.toThrow('which commit');
   });
 
   it('says what runs, and not how', () => {
     const postDeploy = { run: 'test "$APP_URL"', timeoutMinutes: 2 };
-    const record = { version: 2, app: 'a', environment: 'prod', image: 'i@sha256:d', commit: sha('2'), run: 'https://run', port: 8080, path: '/health', first: false, replicas: 1, env: { A: 'yes' }, promotion: 'e' };
+    const record = { version: 2, app: 'a', environment: 'prod', image: 'i@sha256:d', commit: sha('2'), branch: 'main', startedBy: 'cat', run: 'https://run', port: 8080, path: '/health', first: false, replicas: 1, env: { A: 'yes' }, promotion: 'e' };
     expect(parse(recordOf(promotion, false, 'e'))).toEqual(record);
     expect(parse(recordOf({ ...promotion, deploy: { ...promotion.deploy, postDeploy } }, true, 'e'))).toEqual({ ...record, first: true, postDeploy });
   });

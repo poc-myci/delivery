@@ -1,13 +1,17 @@
 name: guard
-description: Stops a job that can sign, unless a push to the app's default branch or to a release branch started the run
+description: Stops a job that can sign, unless a push to the app's default branch or a release branch started the run, or a person who releases a branch to dev or staging
 runs:
   using: composite
   steps:
     - shell: bash
       env:
+        ACTION: ${{ github.event.inputs.action }}
         CREATED: ${{ github.event.created }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        ENVIRONMENT: ${{ inputs.environment }}
         ENVIRONMENTS: ${{ inputs.environments }}
+        UNTIL: ${{ github.event.inputs.environment }}
       run: bash "$GITHUB_ACTION_PATH/guard.sh"
 inputs:
+  environment: { description: "The environment that the job changes, if any", default: "" }
   environments: { description: "The app's environments, as a JSON list", required: true }
