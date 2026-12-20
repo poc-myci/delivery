@@ -3,7 +3,7 @@ import type { GitHub } from '../src/github.ts';
 import { restore } from '../src/restore.ts';
 
 const base = '/repos/poc-myci/gitops';
-const path = 'environments/prod/a.yaml';
+const path = 'releases/prod/a.yaml';
 type Release = [sha: string, report: 'success' | 'failure' | undefined, content?: string];
 
 /** A GitOps repo with the releases of one app, newest first. */

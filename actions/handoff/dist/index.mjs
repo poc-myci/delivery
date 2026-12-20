@@ -7236,7 +7236,7 @@ var require_public_api = __commonJS({
       const lineCounter$1 = options.lineCounter || prettyErrors && new lineCounter.LineCounter() || null;
       return { lineCounter: lineCounter$1, prettyErrors };
     }
-    function parseAllDocuments2(source, options = {}) {
+    function parseAllDocuments(source, options = {}) {
       const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options);
       const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
       const composer$1 = new composer.Composer(options);
@@ -7311,7 +7311,7 @@ var require_public_api = __commonJS({
       return new Document.Document(value, _replacer, options).toString(options);
     }
     exports.parse = parse5;
-    exports.parseAllDocuments = parseAllDocuments2;
+    exports.parseAllDocuments = parseAllDocuments;
     exports.parseDocument = parseDocument;
     exports.stringify = stringify2;
   }
@@ -27202,16 +27202,13 @@ function github(token, api, request = fetch) {
 // src/gitops.ts
 var import_yaml2 = __toESM(require_dist(), 1);
 var GITOPS_REPO = "poc-myci/gitops";
-var COMMIT = "delivery/commit";
-var WORKLOADS = ["Rollout", "Deployment"];
-var pathOf = (app, environment) => `environments/${environment}/${app}.yaml`;
+var pathOf = (app, environment) => `releases/${environment}/${app}.yaml`;
 var read = (api, app, environment) => api.find(`/repos/${GITOPS_REPO}/contents/${pathOf(app, environment)}`);
 var textOf = (file2) => Buffer.from(file2.content, "base64").toString();
-var parse4 = (file2) => (0, import_yaml2.parseAllDocuments)(textOf(file2)).map((document) => document.toJS());
 async function currentCommit(api, app, environment) {
   const file2 = await read(api, app, environment);
   if (!file2) return void 0;
-  const commit = parse4(file2).find((document) => WORKLOADS.includes(document?.kind))?.metadata?.annotations?.[COMMIT];
+  const commit = (0, import_yaml2.parse)(textOf(file2))?.commit;
   if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit)) throw new Error(`${pathOf(app, environment)} does not say which commit it runs`);
   return commit;
 }

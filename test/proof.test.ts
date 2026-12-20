@@ -9,7 +9,7 @@ function gitops(commits: string[], statuses: Record<string, object[]>) {
   const changes = commits.filter((sha) => sha !== 'other').reverse();
   const after = commits.slice(commits.indexOf('mine') + 1);
   const answers: Record<string, unknown> = {
-    'commits?path=environments/dev/a.yaml&per_page=100': changes.map((sha) => ({ sha })),
+    'commits?path=releases/dev/a.yaml&per_page=100': changes.map((sha) => ({ sha })),
     'compare/mine...main': { commits: after.map((sha) => ({ sha })) },
     'compare/mine...newer': { commits: after.slice(0, after.indexOf('newer') + 1).map((sha) => ({ sha })) },
   };
