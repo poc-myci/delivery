@@ -23,7 +23,7 @@ change() {
     eval "$3"
     git add -A
     git commit -qm "$title"
-    git push -q origin "$branch"
+    output=$(git push -q origin "$branch" 2>&1) || { echo "$output"; exit 1; } # GitHub answers with advice on every push
   )
   head=$(git -C "$dir/$repo" rev-parse HEAD)
   git -C "$REPOS/$repo" worktree remove "$dir/$repo"
