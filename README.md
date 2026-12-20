@@ -18,9 +18,9 @@ A proof of concept for a governed delivery platform on GitHub Actions. App teams
 | Path | Contents |
 | --- | --- |
 | `apps/apps.yaml` | Which apps exist, with their repo, image, environments and approvers |
-| `policy/policy.yaml` | Limits for every app |
+| `policy/` | Limits for every app, and the versions of Terraform's providers |
 | `src/` | The planner, the approval rules and the writing to the GitOps repo, in TypeScript |
-| `actions/` | `plan`, `authorship`, `handoff`, `record`, `outcome`, `restore`, `rollback` and `hold` are built from `src/`. `scan`, `smoke`, `guard`, `gitops-token`, `promote` and `prove` are shell |
+| `actions/` | `plan`, `authorship`, `handoff`, `record`, `outcome`, `restore`, `rollback`, `hold` and `infra` are built from `src/`. `scan`, `smoke`, `guard`, `gitops-token`, `promote` and `prove` are shell |
 | `live/` | Tests of the whole platform, with the real repos and clusters |
 | `.github/workflows/verify.yml` | Checks, builds, scans and smoke-tests an app. Holds no credential that can push, sign or deploy |
 | `.github/workflows/release.yml` | Verifies an app, publishes and signs its image, then promotes it to dev, staging and prod. Each opens only when the image works in the one before. After a failure, it puts the last good release back in `gitops` |
@@ -83,6 +83,38 @@ Everything here is public, so `env` must hold no secrets. The limits are in `pol
 The platform signs the settings with each promotion, so the approval for prod covers them. The cluster refuses a pod with other variables, or tests with another command.
 
 While a release waits for an approver of prod, a newer one of the same branch can arrive there. It contains the older one, so GitHub cancels the older one.
+
+## Infrastructure for an app
+
+An app can ask for infrastructure in AWS, with Terraform in the folder `infra/`:
+
+```hcl
+# infra/main.tf
+module "uploads" {
+  source   = "git::https://github.com/poc-myci/terraform-modules.git//s3-bucket?ref=v1.0.0"
+  platform = var.platform # filled in by the platform
+  name     = "uploads"
+}
+
+output "bucket_arn" { value = module.uploads.arn }
+```
+
+The app gets the outputs through its variables:
+
+```yaml
+# delivery.yaml
+runtime:
+  env:
+    all: { UPLOADS_BUCKET_ARN: "${terraform.bucket_arn}" }
+```
+
+- Only `module`, `output` and `locals` are allowed, and only modules from [`terraform-modules`](https://github.com/poc-myci/terraform-modules) at an exact version. An expression can name a module's output, a local or `var.platform`, and cannot call a function. A pull request is told at once when it breaks a rule.
+- Each environment has a state and a role in AWS of its own. The role reaches only the buckets of this app in this environment. Runs from other branches cannot get the role for prod.
+- A release changes the infrastructure of an environment just before the app goes there. For prod, the page of the run shows the approver the plan first, with everything that it deletes at the top. After the approval, exactly that plan is applied.
+- Outputs are public, so they cannot be secret. The filled-in variables are signed with the promotion.
+- A rollback puts the app back, and not its infrastructure.
+
+The platform team switches this on with `infrastructure: true` in `apps/apps.yaml`, and applies `aws/` in `github-config`.
 
 ## Release a branch
 

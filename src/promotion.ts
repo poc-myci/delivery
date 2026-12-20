@@ -31,6 +31,8 @@ export interface Request {
   image: string;
   digest: string;
   deploy: Deploy;
+  /** What the app's Terraform gave in this environment. */
+  outputs: Record<string, string>;
   commit: string;
   branch: string;
   startedBy: string;
@@ -140,7 +142,7 @@ export async function promote(api: GitHub, request: Request, cleanMerges: CleanM
   if (image !== app.image) throw new InputError(`${image} is not the image of ${app.app}.`);
   if (!/^sha256:[0-9a-f]{64}$/.test(digest)) throw new InputError('The digest is not valid.');
 
-  const promotion = { app: app.app, environment, image, digest, deploy: settingsOf(deploy, environment), commit, branch, startedBy, run: runUrl };
+  const promotion = { app: app.app, environment, image, digest, deploy: settingsOf(deploy, environment, request.outputs), commit, branch, startedBy, run: runUrl };
   if (!PROTECTED.includes(environment)) {
     requireNewest(request);
     return { ...promotion, authors: [], approvers: [] };

@@ -6,6 +6,8 @@ inputs:
   image: { description: "The image's name, without a tag", required: true }
   digest: { description: "The image's digest", required: true }
   deploy: { description: "What the GitOps repo has to know about the app, as JSON", required: true }
+  infra: { description: "Whether the app has infrastructure, true or false", required: true }
+  plan: { description: "The digest of the plan for the infrastructure that was approved. Its file is in the artifact infra-plan", default: "" }
 outputs:
   commit: { description: The commit in the GitOps repo that has the release, value: "${{ steps.record.outputs.commit }}" }
 runs:
@@ -13,6 +15,21 @@ runs:
   steps:
     - uses: $/actions/guard
       with: { environments: "${{ inputs.environments }}", environment: "${{ inputs.environment }}" }
+    # The app's Terraform is only read. It can name the platform's modules, and nothing in it runs.
+    - if: inputs.infra == 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with: { persist-credentials: false }
+    - if: inputs.infra == 'true' && inputs.plan
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with: { name: infra-plan, path: "${{ runner.temp }}/approved" }
+    - id: infra
+      if: inputs.infra == 'true'
+      uses: $/actions/infra
+      with:
+        mode: apply
+        environment: ${{ inputs.environment }}
+        plan: ${{ inputs.plan && format('{0}/approved/plan', runner.temp) }}
+        digest: ${{ inputs.plan }}
     - id: handoff
       uses: $/actions/handoff
       with:
@@ -20,6 +37,7 @@ runs:
         image: ${{ inputs.image }}
         digest: ${{ inputs.digest }}
         deploy: ${{ inputs.deploy }}
+        outputs: ${{ steps.infra.outputs.outputs || '{}' }}
         token: ${{ github.token }}
     - shell: bash
       env: { TOKEN: "${{ github.token }}" }

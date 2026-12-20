@@ -7,6 +7,7 @@ on:
       deploy: { description: "What the GitOps repo has to know about the app, as JSON", value: "${{ jobs.plan.outputs.deploy }}" }
       digest: { description: "The scanned image's digest", value: "${{ jobs.scan.outputs.digest }}" }
       environments: { description: "The app's environments, as a JSON list", value: "${{ jobs.plan.outputs.environments }}" }
+      infra: { description: "Whether the app has infrastructure", value: "${{ jobs.plan.outputs.infra }}" }
       image: { description: "The image's name, without a tag", value: "${{ jobs.plan.outputs.image }}" }
 
 permissions: { contents: read }
@@ -21,6 +22,7 @@ jobs:
       deploy: ${{ steps.plan.outputs.deploy }}
       environments: ${{ steps.plan.outputs.environments }}
       image: ${{ steps.plan.outputs.image }}
+      infra: ${{ steps.infra.outputs.exists }}
       path: ${{ steps.plan.outputs.path }}
       smoke: ${{ steps.plan.outputs.smoke }}
       waivers: ${{ steps.plan.outputs.waivers }}
@@ -29,6 +31,9 @@ jobs:
         with: { persist-credentials: false }
       - id: plan
         uses: $/actions/plan
+      - id: infra
+        uses: $/actions/infra
+        with: { mode: check, deploy: "${{ steps.plan.outputs.deploy }}" }
       - if: github.event_name == 'pull_request' # a promotion checks this too, but then it is too late to fix a commit
         uses: $/actions/authorship
         with: { token: "${{ github.token }}" }

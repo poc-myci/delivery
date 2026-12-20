@@ -27121,6 +27121,8 @@ var App = external_exports.strictObject({
   path: external_exports.string().regex(/^[\w-]+(\/[\w-]+)*$/, "must be a relative directory").default("."),
   image: external_exports.string().regex(/^ghcr\.io\/[a-z0-9-]+\/[a-z0-9-]+$/),
   environments: external_exports.array(external_exports.enum(ENVIRONMENTS)),
+  /** Whether the app may have infra/. github-config then makes its roles in AWS. */
+  infrastructure: external_exports.boolean().optional(),
   approvers: external_exports.array(external_exports.string().min(1)),
   waivers: external_exports.array(
     external_exports.strictObject({
