@@ -2,54 +2,55 @@
 
 What is left to build, in order. [`requirements.md`](requirements.md) says what the platform must do (R1 to R4), and the [README](../README.md) says how it works today. Finished work is in the Git history.
 
-**The goal is one demo on a live cluster:** a bad release reaches prod, is rolled back in minutes, and is fixed with a hotfix that a second person approved. Only the hotfix is missing.
+**The goal is one demo on a live cluster:** a bad release reaches prod, is rolled back in minutes, and is fixed with a hotfix that a second person approved. The platform can do all of it. The demo itself is still to be held.
 
 **Updated:** 20 December 2026.
 
 | Step | Result | Meets | Needs |
 | --- | --- | --- | --- |
-| 1. Make changes to the platform safe | Done, except for two steps by hand | - | - |
-| 2. Hotfix (in progress) | A fix reaches prod through staging, without the rest of `main` | R1.3 in part, R4 | - |
-| 3. App settings | Replicas, resources and variables, covered by the approval | - | - |
-| 4. Any branch in dev and staging | Prod still takes only `main` and `release/*` | R1.3, R1.4 | 2 |
-| 5. Onboard with less hand work | A new app needs few steps by hand | - | 1 |
-| 6. Infrastructure for apps | Approved Terraform modules, with outputs in the app's config | R2, R3 | 3 |
+| 1. Make changes to the platform safe | Done, except for steps by hand | - | - |
+| 2. Hotfix | Built. A check of authors, the live test and the demo are left | R1.3 in part, R4 | - |
+| 3. Harden the platform | Less harm from a bad `stable`, a bad app or a leaked key | - | - |
+| 4. App settings | Replicas, resources and variables, covered by the approval | - | 3 |
+| 5. Any branch in dev and staging | Prod still takes only `main` and `release/*` | R1.3, R1.4 | 3 |
+| 6. Onboard with less hand work | A new app needs few steps by hand | - | 3 |
+| 7. Infrastructure for apps | Approved Terraform modules, with outputs in the app's config | R2, R3 | 4 |
 
-The demo needs step 2. Decide after step 5 whether the proof of concept needs step 6, which is the largest.
+Step 3 comes from a review of the threats to the platform, on 20 December 2026. Decide after step 6 whether the proof of concept needs step 7, which is the largest.
 
 ## 1. Make changes to the platform safe
 
-Done, except for two steps by hand:
+Done, except for these steps by hand:
 
 - [ ] Remove the trust policies of `poc-myci-promoter` and its older private keys. Releases use the key in AWS KMS, but a trust policy is still a second way to get a token.
 - [ ] Subscribe to the alerts. The README of [`github-config`](https://github.com/poc-myci/github-config) has the command.
+- [ ] In the settings of the organization: require two-factor sign-in, let only owners create repos, and turn on secret scanning with push protection.
 
 ## 2. Hotfix
 
-**In progress.** The code and its unit tests are written, on the branch `hotfix`. The cluster policy is in [clusters #5](https://github.com/poc-myci/clusters/pull/5). Nothing is live yet, so every box below stays open.
+Built, and live since `stable` moved to `09f47f7`. The [README](../README.md#hotfix) says how to make one.
 
-1. Create `release/NAME` from the commit that prod runs.
-2. Open a pull request to it. The same checks run.
-3. The merge starts a release, which goes through dev and staging.
-4. Prod waits for an approver who is not an author.
-5. Merge the branch back to `main`, with a merge commit.
+- [ ] Pass `live/run.sh`, which now takes a hotfix to prod while `main` holds other work.
+- [ ] Before the demo: make the check of who wrote a change stricter for commits by bots and for merges that change files. The demo claims that a second person approved, so this check has to be sound. Try both cases live.
+- [ ] Run the demo, with `motysteb` approving in person. Then delete the token that approved for them in tests.
+- [ ] In the demo, let `motysteb` push to a pull request of somebody else, squash it and approve it. The release must be refused. Unit tests cover this, but it needs two people to try for real.
 
 A hotfix goes through dev too. R4.4 allows it to skip dev, but that saves only about a minute and a half, and would need a signed exception.
 
-- [ ] Accept `release/*` next to `main` in `guard`, in the cluster policy and in the workflow of each app. These branches are protected already. Change the clusters first, and then `stable`.
-- [ ] Keep the check that a release is ahead of what runs for prod only. A release branch and `main` have to replace each other in dev and staging. A slow run must still not undo a newer one.
-- [ ] Let the approver name the fix when they allow releases again after a rollback. Until that commit is in prod, refuse a release without it. Today anything can follow, including a release that still has the bad commit.
-- [ ] Say clearly when `main` does not contain prod's commit, and how to merge it back. After a squash it never does, and prod then refuses every later release from `main`.
-- [ ] Add a waiver for a vulnerability without a fix, with an owner, a reason and an end date. Otherwise the scan can block a hotfix for something unrelated.
-- [ ] Extend `hostile-app`: a hotfix from a feature branch, and one that its author approves.
-- [ ] Extend `hostile-app`: push to someone else's pull request, squash it, approve it.
-- [ ] Run the demo, with `motysteb` approving in person. Then delete the token that approved for them in tests.
+## 3. Harden the platform
 
-There is no way around staging or the second person. If either is unavailable, roll back.
+- [ ] Let `stable` take only commits that are in `main`. Say so when it moves.
+- [ ] Compare the digest of the image between the build and the scan, and not only after the scan.
+- [ ] Block deletion and force pushes in `gitops` for everyone, the App included. It only ever adds commits.
+- [ ] Isolate apps in the cluster: no traffic between their namespaces, quotas, and a seccomp profile.
+- [ ] Use one reporter App per environment, so that a cluster can report only for itself.
+- [ ] Add a list of images and platform commits that a cluster refuses, even with a valid signature. Write down what to do after a bad `stable`, and practise it once.
+- [ ] Every day, match the signatures with the releases, and compare the live rules and the setting for runners with what they should be.
+- [ ] Extend `hostile-app` with a swap of the image before the scan, and a call to another app.
 
-*Done when* a fix reaches prod while `main` holds unreleased work, and the next ordinary release still works.
+*Done when* every new attack is refused, and a bad signature can be taken back.
 
-## 3. App settings
+## 4. App settings
 
 ```yaml
 # delivery.yaml, proposed
@@ -61,14 +62,14 @@ runtime:
     prod: { LOG_LEVEL: warn }
 ```
 
-- [ ] Try first whether the cluster can compare a pod with signed settings. The image policy has an option, `includeSpec`, that shows it the pod. An environment variable such as `NODE_OPTIONS` can run code in a good image, so settings need a signature.
+- [ ] First, and required for the rest: let the cluster compare a pod with the signed promotion. The image policy has an option, `includeSpec`, that shows it the pod. If that is not enough, find another way before any app gets settings. An environment variable such as `NODE_OPTIONS` can run code in a good image, so settings need a signature.
 - [ ] Sign the settings and the `postDeploy` command with the promotion, so that the approval covers them. The cluster cannot check today that the platform wrote that command.
 - [ ] Add `runtime` to the strict schema, with limits in `policy.yaml`, to the release record and to the chart. The chart goes first.
 - [ ] Leave secrets out until an app needs one. Name them in `delivery.yaml`, and keep the values in a secret store.
 
 *Done when* `sample-app` runs with a setting that differs between dev and prod, and the cluster refuses a setting that nobody signed.
 
-## 4. Any branch in dev and staging
+## 5. Any branch in dev and staging
 
 #12 has a first version. It is older than the release records and the rollback, so it needs rework.
 
@@ -78,13 +79,15 @@ runtime:
 - [ ] Show in dev and staging which branch runs and who started it, because branches share them.
 - [ ] Change `attack-wrong-start` in `hostile-app`: an unreviewed branch may now reach staging, but must be refused for prod.
 
+Needs the isolation of apps and the reporter per environment from step 3, because unreviewed code then runs next to other apps.
+
 This loosens two rules. Dev and staging would run code that nobody reviewed, and would no longer check who wrote it.
 
 *Done when* an unmerged branch runs in staging and is refused for prod.
 
-## 5. Onboard with less hand work
+## 6. Onboard with less hand work
 
-- [ ] Finish step 4 of [`terraform-plan.md`](terraform-plan.md): apply from GitHub Actions after an approval.
+- [ ] Finish step 4 of [`terraform-plan.md`](terraform-plan.md): apply from GitHub Actions after an approval. First protect `main` of `github-config` like `stable`, because this gives it a second way to change every rule.
 - [ ] Let each cluster read the list of apps from the registry. Today a person runs a script with the names.
 - [ ] Choose how a cluster reads a new app's image: a person makes the package public, or the cluster gets a credential that can only pull.
 - [ ] Make a template repo with a Dockerfile, `delivery.yaml` and a README.
@@ -93,7 +96,7 @@ This loosens two rules. Dev and staging would run code that nobody reviewed, and
 
 *Done when* a new app reaches dev after one pull request in `delivery`, and the only steps by hand are the ones in the checklist.
 
-## 6. Infrastructure for apps
+## 7. Infrastructure for apps
 
 ```hcl
 # infra/main.tf in the app repo
@@ -110,6 +113,7 @@ runtime:
     all: { UPLOADS_BUCKET_ARN: "${terraform.bucket_arn}" }
 ```
 
+- [ ] First, write a threat model for this step. It brings cloud credentials.
 - [ ] Use another AWS account than the one with the signing key.
 - [ ] Create the modules repo, with one first module for an S3 bucket. Block changes to its version tags, because a Git tag can otherwise move.
 - [ ] Check the app's files with an HCL parser before Terraform runs. Allow a list of blocks, and refuse all others. Start with `module`, `output` and `locals`. A `data` block can run a program, and `provider` would choose the credentials.
@@ -135,6 +139,7 @@ A rollback does not undo changes to infrastructure.
 
 ## Not now
 
+- **A list of the packages in each image (SBOM):** useful to find vulnerable apps later. It needs the digest check from step 3 first.
 - **Kargo:** it fits Argo CD, but the checks on authors, approvals and signatures would have to be built again around it. Look again with many regions, or with services that are released together.
 - **Canary releases:** they need an ingress or a service mesh to split traffic exactly.
 - A preview environment for each pull request, a portal, a command-line tool, more than one cloud, and many apps in one repo.
