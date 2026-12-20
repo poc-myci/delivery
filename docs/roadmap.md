@@ -54,7 +54,7 @@ runtime:
 - [x] Let a person start a release from any branch, for dev or staging. A merge to `main` still starts one by itself.
 - [x] Let prod take only what a push to `main` or to a `release/` branch released. GitHub signs the branch and the event of a run, so the prod cluster checks this itself. Asking GitHub about the ancestry of a commit is not needed, and the cluster could not have checked the answer.
 - [x] Show in dev and staging which branch runs and who started it, because branches share them.
-- [ ] Pass `live/branches.sh`.
+- [x] Pass `live/branches.sh`.
 
 This loosens two rules. Dev and staging run code that nobody reviewed, and no longer check who wrote it.
 
